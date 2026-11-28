@@ -24,12 +24,12 @@ export async function operatorRoutes(app: FastifyInstance) {
     const a = requireOperator(req);
     return operatorTx(a, async (trx) => {
       const tenants = await trx.selectFrom('tenants').selectAll().orderBy('name').execute();
-      const usage = await sql<{ tenant_id: string; properties_count: number; staff_count: number }>`
+      const usage = await sql<{ tenant_id: string; properties_count: number; staff_count: number; units_count: number }>`
         select * from operator_tenant_usage()`.execute(trx);
       const byId = new Map(usage.rows.map((u) => [u.tenant_id, u]));
       return tenants.map((t) => {
         const u = byId.get(t.id);
-        const units = 0; // units are added in S1; billing then counts them
+        const units = u?.units_count ?? 0;
         return {
           id: t.id, name: t.name, brn: t.brn, email: t.email, status: t.status, staffLimit: t.staff_limit,
           createdAt: t.created_at, propertiesCount: u?.properties_count ?? 0, staffCount: u?.staff_count ?? 0,
@@ -74,9 +74,9 @@ export async function operatorRoutes(app: FastifyInstance) {
       const staff = await trx.selectFrom('memberships as m').innerJoin('users as u', 'u.id', 'm.user_id')
         .select(['m.id', 'm.role', 'm.status', 'u.id as user_id', 'u.email', 'u.full_name', 'u.last_login_at', 'u.totp_enabled'])
         .where('m.tenant_id', '=', id).where('m.role', '<>', 'resident').orderBy('u.full_name').execute();
-      const usage = await sql<{ properties_count: number; staff_count: number }>`
-        select properties_count, staff_count from operator_tenant_usage() where tenant_id = ${id}::uuid`.execute(trx);
-      const units = 0;
+      const usage = await sql<{ properties_count: number; staff_count: number; units_count: number }>`
+        select properties_count, staff_count, units_count from operator_tenant_usage() where tenant_id = ${id}::uuid`.execute(trx);
+      const units = usage.rows[0]?.units_count ?? 0;
       const fee = graduatedFee(units);
       return {
         tenant: {

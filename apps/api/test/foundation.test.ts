@@ -70,7 +70,7 @@ describe('isolation between property managers (SAS-02)', () => {
     expect((await tenants.B.admin.get(`/api/t/properties/${tenants.A.propertyId}`)).status).toBe(404);
     expect((await tenants.B.admin.patch(`/api/t/properties/${tenants.A.propertyId}`, { name: 'Hacked' })).status).toBe(404);
     const a = await tenants.A.admin.get(`/api/t/properties/${tenants.A.propertyId}`);
-    expect(a.body.name).toBe('Residence A');
+    expect(a.body.property.name).toBe('Residence A');
   });
 
   it('cannot switch into a manager it does not belong to', async () => {

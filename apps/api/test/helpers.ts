@@ -16,6 +16,24 @@ export async function getApp() {
   return app;
 }
 
+/** Create a property manager + its admin directly (as the operator would), signed in and ready. */
+export async function newTenant(name: string) {
+  const app = await getApp();
+  const { withScope } = await import('../src/db/pool.js');
+  const { addMembership, findOrCreateUser } = await import('../src/routes/users.js');
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '.');
+  const email = `admin.${slug}@test.local`;
+  const created = await withScope({ operator: true }, async (trx) => {
+    const t = await trx.insertInto('tenants').values({ name }).returning('id').executeTakeFirstOrThrow();
+    const u = await findOrCreateUser(trx, email, `Admin ${name}`);
+    await addMembership(trx, t.id, u.userId, 'manager_admin');
+    return { tenantId: t.id, temp: u.temporaryPassword! };
+  });
+  const admin = new Client(app);
+  await admin.firstSignIn(email, created.temp);
+  return { tenantId: created.tenantId, admin, email };
+}
+
 /** A signed-in browser: keeps the session cookie between calls. */
 export class Client {
   cookie = '';

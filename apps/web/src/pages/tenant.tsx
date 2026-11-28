@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Group, Menu, Modal, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Card, Group, Menu, Modal, MultiSelect, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { Link } from 'react-router';
 import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -11,7 +12,7 @@ interface Account {
   id: string; name: string; brn: string | null; vatNumber: string | null; email: string | null; phone: string | null;
   address: string | null; staffLimit: number; staffCount: number; modules: string[];
 }
-interface Property { id: string; name: string; code: string; address: string | null; status: string; created_at: string }
+interface Property { id: string; name: string; code: string; address: string | null; status: string; created_at: string; units_count: number; buildings_count: number }
 
 const useAccount = () => useQuery({ queryKey: ['account'], queryFn: () => api.get<Account>('/api/t/account') });
 const useProperties = () => useQuery({ queryKey: ['properties'], queryFn: () => api.get<Property[]>('/api/t/properties') });
@@ -49,7 +50,7 @@ export function PropertiesPage({ me }: { me: Me }) {
   const q = useProperties();
   const [open, setOpen] = useState(false);
   const canEdit = me.role === 'manager_admin' || me.role === 'property_officer';
-  const form = useForm({ initialValues: { name: '', code: '', address: '' } });
+  const form = useForm({ initialValues: { name: '', code: '', address: '', generalKeyTotal: 10000 as number | '' } });
   const create = useMutation({
     mutationFn: (v: typeof form.values) => api.post('/api/t/properties', v),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['properties'] }); form.reset(); setOpen(false); },
@@ -66,14 +67,20 @@ export function PropertiesPage({ me }: { me: Me }) {
         <Table.ScrollContainer minWidth={500}>
           <Table striped>
             <Table.Thead>
-              <Table.Tr><Table.Th>{t('tenant.code')}</Table.Th><Table.Th>{t('common.name')}</Table.Th><Table.Th>{t('common.address')}</Table.Th><Table.Th>{t('common.status')}</Table.Th></Table.Tr>
+              <Table.Tr>
+                <Table.Th>{t('tenant.code')}</Table.Th><Table.Th>{t('common.name')}</Table.Th><Table.Th>{t('common.address')}</Table.Th>
+                <Table.Th ta="right">{t('property.buildings')}</Table.Th><Table.Th ta="right">{t('property.units')}</Table.Th><Table.Th>{t('common.status')}</Table.Th>
+              </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {q.data.length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed">{t('common.none')}</Text></Table.Td></Table.Tr>}
+              {q.data.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed">{t('common.none')}</Text></Table.Td></Table.Tr>}
               {q.data.map((p) => (
                 <Table.Tr key={p.id}>
-                  <Table.Td ff="monospace">{p.code}</Table.Td><Table.Td>{p.name}</Table.Td>
-                  <Table.Td>{p.address ?? '—'}</Table.Td><Table.Td><StatusBadge status={p.status} /></Table.Td>
+                  <Table.Td ff="monospace">{p.code}</Table.Td>
+                  <Table.Td><Anchor component={Link} to={`/app/properties/${p.id}`}>{p.name}</Anchor></Table.Td>
+                  <Table.Td>{p.address ?? '—'}</Table.Td>
+                  <Table.Td ta="right">{p.buildings_count}</Table.Td><Table.Td ta="right">{p.units_count}</Table.Td>
+                  <Table.Td><StatusBadge status={p.status} /></Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
@@ -87,6 +94,7 @@ export function PropertiesPage({ me }: { me: Me }) {
             <TextInput label={t('common.name')} required {...form.getInputProps('name')} />
             <TextInput label={t('tenant.code')} description={t('tenant.codeHelp')} required {...form.getInputProps('code')} />
             <TextInput label={t('common.address')} {...form.getInputProps('address')} />
+            <NumberInput label={t('property.generalTotal')} description={t('property.declaredTotalHelp')} min={1} allowDecimal={false} required {...form.getInputProps('generalKeyTotal')} />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
               <Button type="submit" loading={create.isPending}>{t('common.create')}</Button>
@@ -98,7 +106,38 @@ export function PropertiesPage({ me }: { me: Me }) {
   );
 }
 
-interface StaffRow { id: string; role: Role; status: string; email: string; full_name: string; last_login_at: string | null; totp_enabled: boolean }
+interface StaffRow {
+  id: string; role: Role; status: string; email: string; full_name: string; last_login_at: string | null; totp_enabled: boolean;
+  all_properties: boolean; property_ids: string[];
+}
+
+function PropertyAccessModal({ staff, onClose }: { staff: StaffRow; onClose: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const props = useProperties();
+  const [all, setAll] = useState(staff.all_properties);
+  const [ids, setIds] = useState<string[]>(staff.property_ids);
+  const save = useMutation({
+    mutationFn: () => api.put(`/api/t/staff/${staff.id}/properties`, { allProperties: all, propertyIds: ids }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['staff'] }); onClose(); },
+  });
+  return (
+    <Modal opened onClose={onClose} title={`${t('staffAccess.title')} — ${staff.full_name}`}>
+      <Stack>
+        <ErrorAlert error={save.error} />
+        <Switch label={t('staffAccess.all')} checked={all} disabled={staff.role === 'manager_admin'} onChange={(e) => setAll(e.currentTarget.checked)} />
+        {!all && (
+          <MultiSelect label={t('staffAccess.only')} searchable data={(props.data ?? []).map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))}
+            value={ids} onChange={setIds} />
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button loading={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
 const STAFF_ROLES: Role[] = ['manager_admin', 'property_officer', 'accountant', 'read_only'];
 
 export function StaffPage() {
@@ -109,6 +148,7 @@ export function StaffPage() {
   const q = useQuery({ queryKey: ['staff'], queryFn: () => api.get<StaffRow[]>('/api/t/staff') });
   const [open, setOpen] = useState(false);
   const [temp, setTemp] = useState<{ email: string; password: string | null } | null>(null);
+  const [access, setAccess] = useState<StaffRow | null>(null);
   const form = useForm({ initialValues: { fullName: '', email: '', role: 'property_officer' as Role } });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['staff'] }); void qc.invalidateQueries({ queryKey: ['account'] }); };
 
@@ -142,7 +182,7 @@ export function StaffPage() {
           <Table striped>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>{t('common.name')}</Table.Th><Table.Th>{t('common.role')}</Table.Th><Table.Th>{t('common.status')}</Table.Th>
+                <Table.Th>{t('common.name')}</Table.Th><Table.Th>{t('common.role')}</Table.Th><Table.Th>{t('nav.properties')}</Table.Th><Table.Th>{t('common.status')}</Table.Th>
                 <Table.Th>{t('operator.lastLogin')}</Table.Th><Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -155,6 +195,7 @@ export function StaffPage() {
                       data={STAFF_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`) }))}
                       onChange={(v) => v && v !== s.role && update.mutate({ id: s.id, role: v as Role })} />
                   </Table.Td>
+                  <Table.Td>{s.all_properties ? t('staffAccess.allShort') : t('staffAccess.count', { count: s.property_ids.length })}</Table.Td>
                   <Table.Td><StatusBadge status={s.status} /></Table.Td>
                   <Table.Td>{formatDate(s.last_login_at)}</Table.Td>
                   <Table.Td ta="right">
@@ -164,6 +205,7 @@ export function StaffPage() {
                         {s.status === 'active'
                           ? <Menu.Item color="orange" onClick={() => update.mutate({ id: s.id, status: 'disabled' })}>{t('tenant.disable')}</Menu.Item>
                           : <Menu.Item onClick={() => update.mutate({ id: s.id, status: 'active' })}>{t('tenant.enable')}</Menu.Item>}
+                        <Menu.Item onClick={() => setAccess(s)}>{t('staffAccess.title')}</Menu.Item>
                         <Menu.Item onClick={() => { if (confirm(`${t('operator.resetAccess')}: ${s.email}?`)) reset.mutate(s); }}>{t('operator.resetAccess')}</Menu.Item>
                       </Menu.Dropdown>
                     </Menu>
@@ -189,6 +231,7 @@ export function StaffPage() {
         </form>
       </Modal>
       <TempPasswordModal value={temp} onClose={() => setTemp(null)} />
+      {access && <PropertyAccessModal staff={access} onClose={() => setAccess(null)} />}
     </Stack>
   );
 }

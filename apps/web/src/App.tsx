@@ -4,6 +4,7 @@ import { setLanguage } from './i18n';
 import { Layout } from './Layout';
 import { ChangePasswordPage, LoginPage, MfaPage } from './pages/auth';
 import { CustomerDetailPage, CustomersPage, OperatorAuditPage } from './pages/operator';
+import { PropertyDetailPage } from './pages/property';
 import { AuditPage, DashboardPage, PropertiesPage, SettingsPage, StaffPage } from './pages/tenant';
 import { PageLoader, useMe } from './ui';
 
@@ -43,6 +44,7 @@ export function App() {
           <>
             <Route path="/app" element={<DashboardPage me={me} />} />
             <Route path="/app/properties" element={<PropertiesPage me={me} />} />
+            <Route path="/app/properties/:id" element={<PropertyDetailPage me={me} />} />
             {me.role === 'manager_admin' && (
               <>
                 <Route path="/app/staff" element={<StaffPage />} />

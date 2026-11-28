@@ -66,8 +66,69 @@ export interface PropertiesTable {
   code: string;
   address: string | null;
   status: Generated<'active' | 'archived'>;
+  kind: Generated<'copropriete' | 'association_fonciere' | 'single_owner'>;
+  district: string | null;
+  year_start_month: Generated<number>;
+  bank_name: string | null;
+  bank_account_name: string | null;
+  bank_account_number: string | null;
+  juice_number: string | null;
+  reglement_reference: string | null;
+  insurance_details: string | null;
+  emergency_contacts: string | null;
+  notes: string | null;
   created_at: GenTimestamp;
   updated_at: GenTimestamp;
+}
+
+export type UnitType = 'apartment' | 'villa' | 'shop' | 'office' | 'parking' | 'storage' | 'plot' | 'other';
+
+export interface BuildingsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  name: string;
+  floors: number | null;
+  notes: string | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface UnitsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  building_id: string | null;
+  ref: string;
+  unit_type: Generated<UnitType>;
+  floor: string | null;
+  area_m2: ColumnType<string | null, string | number | null | undefined, string | number | null>;
+  built: Generated<boolean>;
+  attached_to_unit_id: string | null;
+  status: Generated<'active' | 'archived'>;
+  notes: string | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface ApportionmentKeysTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  code: string;
+  name: string;
+  declared_total: number;
+  is_general: Generated<boolean>;
+  status: Generated<'active' | 'archived'>;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface UnitSharesTable {
+  tenant_id: string;
+  key_id: string;
+  unit_id: string;
+  shares: number;
 }
 
 export interface MembershipPropertiesTable {
@@ -109,6 +170,10 @@ export interface DB {
   tenant_modules: TenantModulesTable;
   memberships: MembershipsTable;
   properties: PropertiesTable;
+  buildings: BuildingsTable;
+  units: UnitsTable;
+  apportionment_keys: ApportionmentKeysTable;
+  unit_shares: UnitSharesTable;
   membership_properties: MembershipPropertiesTable;
   sessions: SessionsTable;
   audit_events: AuditEventsTable;

@@ -10,6 +10,7 @@ import { config } from './config.js';
 import { HttpError, loadAuth } from './http.js';
 import { authRoutes } from './routes/auth.js';
 import { operatorRoutes } from './routes/operator.js';
+import { propertyRoutes } from './routes/properties.js';
 import { tenantRoutes } from './routes/tenant.js';
 
 function webDist(): string | null {
@@ -69,6 +70,7 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
   await app.register(authRoutes);
   await app.register(operatorRoutes);
   await app.register(tenantRoutes);
+  await app.register(propertyRoutes);
 
   // Single-page web app (built by apps/web) served from the same origin.
   const dist = webDist();

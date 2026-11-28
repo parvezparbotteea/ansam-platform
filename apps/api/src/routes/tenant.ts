@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { sql } from 'kysely';
 import { z } from 'zod';
 import { audit } from '../audit.js';
 import type { MembershipRole } from '../db/types.js';
@@ -7,7 +8,6 @@ import { addMembership, findOrCreateUser, resetAccess } from './users.js';
 
 const STAFF_ROLES = ['manager_admin', 'property_officer', 'accountant', 'read_only'] as const satisfies readonly MembershipRole[];
 const ADMIN: MembershipRole[] = ['manager_admin'];
-const EDITORS: MembershipRole[] = ['manager_admin', 'property_officer'];
 const idParam = z.object({ id: z.string().uuid() });
 
 export async function tenantRoutes(app: FastifyInstance) {
@@ -52,10 +52,39 @@ export async function tenantRoutes(app: FastifyInstance) {
   // ---------------------------------------------------------------- staff (10-15 per manager)
   app.get('/api/t/staff', async (req) => {
     const a = requireTenant(req, ADMIN);
-    return tenantTx(a, (trx) => trx.selectFrom('memberships as m').innerJoin('users as u', 'u.id', 'm.user_id')
-      .select(['m.id', 'm.role', 'm.status', 'm.all_properties', 'u.email', 'u.full_name', 'u.last_login_at', 'u.totp_enabled'])
-      .where('m.tenant_id', '=', a.tenantId).where('m.role', '<>', 'resident')
-      .orderBy('u.full_name').execute());
+    return tenantTx(a, async (trx) => {
+      const staff = await trx.selectFrom('memberships as m').innerJoin('users as u', 'u.id', 'm.user_id')
+        .select(['m.id', 'm.role', 'm.status', 'm.all_properties', 'u.email', 'u.full_name', 'u.last_login_at', 'u.totp_enabled'])
+        .where('m.tenant_id', '=', a.tenantId).where('m.role', '<>', 'resident')
+        .orderBy('u.full_name').execute();
+      const scopes = await trx.selectFrom('membership_properties').select(['membership_id', 'property_id']).execute();
+      return staff.map((s) => ({ ...s, property_ids: scopes.filter((x) => x.membership_id === s.id).map((x) => x.property_id) }));
+    });
+  });
+
+  // Limit a staff member to some properties (manager admins always see all).
+  app.put('/api/t/staff/:id/properties', async (req) => {
+    const a = requireTenant(req, ADMIN);
+    const { id } = parse(idParam, req.params);
+    const body = parse(z.object({ allProperties: z.boolean(), propertyIds: z.array(z.string().uuid()).max(500).default([]) }), req.body);
+    return tenantTx(a, async (trx) => {
+      const m = await trx.selectFrom('memberships').select(['id', 'role']).where('id', '=', id)
+        .where('tenant_id', '=', a.tenantId).where('role', '<>', 'resident').executeTakeFirst();
+      if (!m) throw new HttpError(404, 'not_found');
+      if (m.role === 'manager_admin' && !body.allProperties) throw new HttpError(400, 'admin_sees_all_properties');
+      const ids = [...new Set(body.propertyIds)];
+      if (ids.length) {
+        const found = await trx.selectFrom('properties').select('id').where('id', 'in', ids).execute();
+        if (found.length !== ids.length) throw new HttpError(400, 'invalid_property');
+      }
+      await trx.updateTable('memberships').set({ all_properties: body.allProperties }).where('id', '=', id).execute();
+      await trx.deleteFrom('membership_properties').where('membership_id', '=', id).execute();
+      if (!body.allProperties && ids.length) {
+        await trx.insertInto('membership_properties').values(ids.map((pid) => ({ tenant_id: a.tenantId, membership_id: id, property_id: pid }))).execute();
+      }
+      await audit(trx, { action: 'staff.properties_updated', tenantId: a.tenantId, userId: a.user.id, entityType: 'membership', entityId: id, ip: clientIp(req), details: body });
+      return { ok: true };
+    });
   });
 
   app.post('/api/t/staff', async (req) => {
@@ -93,6 +122,7 @@ export async function tenantRoutes(app: FastifyInstance) {
       }
       await trx.updateTable('memberships').set({
         ...(body.role ? { role: body.role } : {}), ...(body.status ? { status: body.status } : {}),
+        ...(body.role === 'manager_admin' ? { all_properties: true } : {}),
       }).where('id', '=', id).execute();
       if (body.status === 'disabled') {
         await trx.updateTable('sessions').set({ tenant_id: null }).where('user_id', '=', m.user_id).where('tenant_id', '=', a.tenantId).execute();
@@ -110,77 +140,11 @@ export async function tenantRoutes(app: FastifyInstance) {
       if (!m) throw new HttpError(404, 'not_found');
       if (m.user_id === a.user.id) throw new HttpError(400, 'use_change_password');
       // A login shared with another property manager can only be reset by Digital Breez.
-      const others = await trx.selectFrom('memberships').select('id').where('user_id', '=', m.user_id)
-        .where('tenant_id', '<>', a.tenantId).executeTakeFirst();
-      const u = await trx.selectFrom('users').select('is_operator').where('id', '=', m.user_id).executeTakeFirstOrThrow();
-      if (others || u.is_operator) throw new HttpError(409, 'shared_login_contact_support');
+      const shared = await sql<{ shared: boolean }>`select user_is_shared(${m.user_id}::uuid, ${a.tenantId}::uuid) as shared`.execute(trx);
+      if (shared.rows[0]?.shared) throw new HttpError(409, 'shared_login_contact_support');
       const temp = await resetAccess(trx, m.user_id);
       await audit(trx, { action: 'staff.access_reset', tenantId: a.tenantId, userId: a.user.id, entityType: 'membership', entityId: id, ip: clientIp(req) });
       return { temporaryPassword: temp };
-    });
-  });
-
-  // ---------------------------------------------------------------- properties (basic; units etc. in S1)
-  app.get('/api/t/properties', async (req) => {
-    const a = requireTenant(req);
-    return tenantTx(a, (trx) => {
-      let q = trx.selectFrom('properties').select(['id', 'name', 'code', 'address', 'status', 'created_at']).orderBy('name');
-      if (!a.membership.allProperties) {
-        q = q.where('id', 'in', trx.selectFrom('membership_properties').select('property_id').where('membership_id', '=', a.membership.id));
-      }
-      return q.execute();
-    });
-  });
-
-  app.post('/api/t/properties', async (req) => {
-    const a = requireTenant(req, EDITORS);
-    const body = parse(z.object({
-      name: z.string().trim().min(2).max(160),
-      code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,12}$/, 'code_format'),
-      address: z.string().trim().max(400).optional().nullable(),
-    }), req.body);
-    return tenantTx(a, async (trx) => {
-      const dup = await trx.selectFrom('properties').select('id').where('code', '=', body.code).executeTakeFirst();
-      if (dup) throw new HttpError(409, 'code_taken');
-      const p = await trx.insertInto('properties').values({ tenant_id: a.tenantId, name: body.name, code: body.code, address: body.address || null })
-        .returning('id').executeTakeFirstOrThrow();
-      await audit(trx, { action: 'property.created', tenantId: a.tenantId, userId: a.user.id, entityType: 'property', entityId: p.id, ip: clientIp(req), details: body });
-      return p;
-    });
-  });
-
-  app.get('/api/t/properties/:id', async (req) => {
-    const a = requireTenant(req);
-    const { id } = parse(idParam, req.params);
-    return tenantTx(a, async (trx) => {
-      const p = await trx.selectFrom('properties').selectAll().where('id', '=', id).executeTakeFirst();
-      if (!p) throw new HttpError(404, 'not_found');
-      if (!a.membership.allProperties) {
-        const allowed = await trx.selectFrom('membership_properties').select('property_id')
-          .where('membership_id', '=', a.membership.id).where('property_id', '=', id).executeTakeFirst();
-        if (!allowed) throw new HttpError(404, 'not_found');
-      }
-      return p;
-    });
-  });
-
-  app.patch('/api/t/properties/:id', async (req) => {
-    const a = requireTenant(req, EDITORS);
-    const { id } = parse(idParam, req.params);
-    const body = parse(z.object({
-      name: z.string().trim().min(2).max(160).optional(),
-      address: z.string().trim().max(400).nullable().optional(),
-      status: z.enum(['active', 'archived']).optional(),
-    }), req.body);
-    return tenantTx(a, async (trx) => {
-      const r = await trx.updateTable('properties').set({
-        ...(body.name ? { name: body.name } : {}),
-        ...(body.address !== undefined ? { address: body.address || null } : {}),
-        ...(body.status ? { status: body.status } : {}),
-      }).where('id', '=', id).executeTakeFirst();
-      if (Number(r.numUpdatedRows) === 0) throw new HttpError(404, 'not_found');
-      await audit(trx, { action: 'property.updated', tenantId: a.tenantId, userId: a.user.id, entityType: 'property', entityId: id, ip: clientIp(req), details: body });
-      return { ok: true };
     });
   });
 
