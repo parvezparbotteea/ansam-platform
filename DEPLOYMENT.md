@@ -29,7 +29,8 @@ The first start applies the migrations, creates the role `ansam_app` and the sup
 ## Release flow
 
 1. Develop and test locally (Docker sandbox + `npm test`).
-2. Commit and push to `main` → deploys to **staging**. Check it there.
+2. Commit and push to `main` → Railway deploys to **staging** automatically (GitHub auto-deploy). Check it there.
+   Fallback if auto-deploy is ever unavailable: `railway up --service app --detach` from the repository root.
 3. Promote to **production** only after Parvez says so.
 
 ## Backups
