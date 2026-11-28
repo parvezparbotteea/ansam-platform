@@ -26,6 +26,18 @@ One Railway project, two environments (`staging`, `production`), each with:
 
 The first start applies the migrations, creates the role `ansam_app` and the super admin.
 
+## Environments (live)
+
+| Environment | Services | Deploys from | URL |
+|---|---|---|---|
+| staging | `app`, `Postgres` | branch `main` (every push) | https://app-staging-b777e71b.up.railway.app |
+| production | `app-production`, `Postgres-xwJp` (EU West, Amsterdam) | branch `production` | https://app-production-production-747ebf72.up.railway.app |
+
+In production, `DATABASE_URL` = `${{Postgres-xwJp.DATABASE_URL}}`. Secrets of each environment are kept only in the
+local, git-ignored files `.env.railway-staging` and `.env.railway-production`.
+
+**Promote to production** (only after Parvez says so): `git push origin main:production`.
+
 ## Release flow
 
 1. Develop and test locally (Docker sandbox + `npm test`).
