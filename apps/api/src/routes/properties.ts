@@ -404,14 +404,14 @@ export async function propertyRoutes(app: FastifyInstance) {
   app.post('/api/t/properties/:id/import', { bodyLimit: 8_000_000 }, async (req) => {
     const a = requireTenant(req, EDITORS);
     const { id: pid } = parse(pParams, req.params);
-    const body = parse(z.object({ fileBase64: z.string().min(10), commit: z.boolean().default(false) }), req.body);
+    const body = parse(z.object({ fileBase64: z.string().min(10), commit: z.boolean().default(false), openingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), req.body);
     const buffer = Buffer.from(body.fileBase64, 'base64');
     if (buffer.length > 5_000_000) throw new HttpError(413, 'file_too_large');
     return tenantTx(a, async (trx) => {
       await loadProperty(trx, a.membership, pid);
       const plan = await planImport(trx, pid, buffer);
       if (!body.commit || plan.errors.length > 0) return { committed: false, ...plan.report };
-      await applyImport(trx, a.tenantId, pid, plan);
+      await applyImport(trx, a.tenantId, pid, plan, { openingDate: body.openingDate ?? new Date().toISOString().slice(0, 10), userId: a.user.id });
       await audit(trx, { action: 'units.imported', tenantId: a.tenantId, userId: a.user.id, entityType: 'property', entityId: pid, ip: clientIp(req), details: plan.report.summary });
       return { committed: true, ...plan.report };
     });

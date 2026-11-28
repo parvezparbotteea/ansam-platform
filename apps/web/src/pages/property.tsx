@@ -500,8 +500,9 @@ function ImportTab({ propertyId, onDone }: { propertyId: string; onDone: () => v
   const qc = useQueryClient();
   const [file, setFile] = useState<{ name: string; base64: string } | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
+  const [openingDate, setOpeningDate] = useState(new Date().toISOString().slice(0, 10));
   const run = useMutation({
-    mutationFn: (commit: boolean) => api.post<ImportReport>(`/api/t/properties/${propertyId}/import`, { fileBase64: file!.base64, commit }),
+    mutationFn: (commit: boolean) => api.post<ImportReport>(`/api/t/properties/${propertyId}/import`, { fileBase64: file!.base64, commit, openingDate }),
     onSuccess: (r) => {
       setReport(r);
       if (r.committed) { notify.ok(t('import.done')); refresh(); qc.invalidateQueries({ queryKey: ['residents', propertyId] }); setFile(null); setReport(null); onDone(); }
@@ -525,6 +526,7 @@ function ImportTab({ propertyId, onDone }: { propertyId: string; onDone: () => v
           <List.Item>{t('import.step2')}</List.Item>
           <List.Item>{t('import.step3')}</List.Item>
         </List>
+        <TextInput mt='sm' w={260} type='date' label={t('import.openingDate')} description={t('import.openingDateHelp')} value={openingDate} onChange={(e) => setOpeningDate(e.currentTarget.value)} />
         <Group mt="md">
           <FileButton onChange={pick} accept=".xlsx">{(props) => <Button {...props} variant="light">{t('import.choose')}</Button>}</FileButton>
           {file && <Text size="sm">{file.name}</Text>}

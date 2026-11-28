@@ -132,6 +132,21 @@ describe('Excel import (PRO-12)', () => {
     expect(r.body.keyTotals).toEqual([{ code: 'GEN', declaredTotal: 10000, allocated: 6000, balanced: false }]);
   });
 
+  it('loads opening balances once, on main units only (pilot take-over)', async () => {
+    const p = (await x.admin.post('/api/t/properties', { name: 'Opening', code: 'OPN' })).body.id;
+    const bad = await workbook([['Unit', 'Attached to', 'GEN', 'Opening balance'], ['O-1', '', 600, '1,500.50'], ['O-2', '', 400, '-200'], ['OP-1', 'O-1', '', '50'], ['O-3', '', '', 'abc']]);
+    const r1 = await x.admin.post(`/api/t/properties/${p}/import`, { fileBase64: bad });
+    expect(r1.body.errors.map((e: any) => e.code).sort()).toEqual(['invalid_opening', 'opening_on_attached_unit']);
+    const good = await workbook([['Unit', 'GEN', 'Opening balance'], ['O-1', 600, '1,500.50'], ['O-2', 400, '-200']]);
+    const r2 = await x.admin.post(`/api/t/properties/${p}/import`, { fileBase64: good, commit: true, openingDate: '2026-12-31' });
+    expect(r2.body.summary).toMatchObject({ openingBalances: 2, openingTotalCents: 1_300_50 });
+    const acc = (await x.admin.get(`/api/t/properties/${p}/accounts`)).body;
+    expect(acc.map((a: any) => [a.ref, a.balance_cents])).toEqual([['O-1', 1_500_50], ['O-2', -200_00]]);
+    const again = await x.admin.post(`/api/t/properties/${p}/import`, { fileBase64: good, commit: true });
+    expect(again.body.warnings.filter((w: any) => w.code === 'opening_exists')).toHaveLength(2);
+    expect((await x.admin.get(`/api/t/properties/${p}/accounts`)).body[0].balance_cents).toBe(1_500_50);
+  });
+
   it('rejects a file that is not Excel', async () => {
     const r = await x.admin.post(`/api/t/properties/${importProp}/import`, { fileBase64: Buffer.from('hello world, not excel').toString('base64') });
     expect(r.status).toBe(400);

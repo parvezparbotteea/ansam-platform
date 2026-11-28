@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import type { Tx } from '../db/pool.js';
 import type { UnitType } from '../db/types.js';
+import { reallocateAccount } from '../finance/payments.js';
 import { HttpError } from '../http.js';
 
 /**
@@ -36,6 +37,7 @@ const UNIT_COLUMNS: Record<string, string[]> = {
   residentPhone: ['phone', 'téléphone', 'telephone', 'mobile'],
   language: ['language', 'langue'],
   relation: ['relation', 'owner/tenant', 'propriétaire/locataire'],
+  opening: ['opening balance', 'opening balance (rs)', 'opening', 'solde d\'ouverture', 'solde d’ouverture', 'solde ouverture'],
 };
 
 function cellText(v: ExcelJS.CellValue): string {
@@ -65,6 +67,8 @@ interface PlannedUnit {
   row: number; ref: string; building: string | null; type: UnitType; floor: string | null; area: number | null;
   built: boolean; attachedTo: string | null; shares: Record<string, number>; existingId: string | null;
   resident: { fullName: string; email: string | null; phone: string | null; language: 'en' | 'fr' | null; relation: 'owner' | 'tenant' | null } | null;
+  /** balance carried over from the previous syndic / tool, in cents (positive = owed by the owner) */
+  openingCents: number | null;
 }
 interface PlannedKey { code: string; name: string; declaredTotal: number; existingId: string | null }
 
@@ -76,7 +80,7 @@ export interface ImportPlan {
   report: {
     errors: Issue[];
     warnings: Issue[];
-    summary: { unitsCreated: number; unitsUpdated: number; buildingsCreated: number; keysCreated: number; keysUpdated: number; sharesSet: number; residents: number };
+    summary: { unitsCreated: number; unitsUpdated: number; buildingsCreated: number; keysCreated: number; keysUpdated: number; sharesSet: number; residents: number; openingBalances: number; openingTotalCents: number };
     keyTotals: { code: string; declaredTotal: number; allocated: number; balanced: boolean }[];
   };
 }
@@ -210,8 +214,17 @@ export async function planImport(trx: Tx, propertyId: string, buffer: Buffer): P
         }
         units.push({
           row: r, ref, building, type: type ?? 'other', floor: get('floor') || null, area, built,
-          attachedTo: get('attached') || null, shares, existingId: unitByRef.get(lower)?.id ?? null, resident,
+          attachedTo: get('attached') || null, shares, existingId: unitByRef.get(lower)?.id ?? null, resident, openingCents: null,
         });
+        const openingText = get('opening').replace(/[\s,]/g, '').replace(/^Rs\.?/i, '');
+        if (openingText) {
+          if (!/^-?\d+(\.\d{1,2})?$/.test(openingText)) {
+            err({ ...at, column: 'Opening balance', code: 'invalid_opening', message: `Opening balance "${get('opening')}" must be an amount in rupees, e.g. 1500 or -250.50` });
+          } else {
+            const cents = Math.round(Number(openingText) * 100);
+            if (cents !== 0) units[units.length - 1]!.openingCents = cents;
+          }
+        }
       });
     }
     if (units.length === 0 && errors.length === 0) err({ sheet: unitsSheet.name, code: 'no_units', message: 'No unit rows found' });
@@ -227,6 +240,16 @@ export async function planImport(trx: Tx, propertyId: string, buffer: Buffer): P
       const inDb = unitByRef.get(target);
       if (!inFile && !inDb) err({ ...at, code: 'unknown_attached_unit', message: `Unit "${u.attachedTo}" does not exist` });
       else if (inFile?.attachedTo || (!inFile && inDb?.attached_to_unit_id)) err({ ...at, code: 'invalid_attached_unit', message: `"${u.attachedTo}" is itself attached to another unit` });
+    }
+    // opening balances: on main units only, once per account
+    const withOpening = units.filter((u) => u.openingCents !== null);
+    const existingOpening = withOpening.length
+      ? new Set((await trx.selectFrom('ledger_entries').select('unit_id').where('property_id', '=', propertyId).where('kind', '=', 'opening').execute()).map((e) => e.unit_id))
+      : new Set<string>();
+    for (const u of withOpening) {
+      const at = { sheet: unitsSheet.name, row: u.row, column: 'Opening balance' };
+      if (u.attachedTo) err({ ...at, code: 'opening_on_attached_unit', message: `Unit ${u.ref} is attached to ${u.attachedTo}: put its opening balance on ${u.attachedTo}` });
+      else if (u.existingId && existingOpening.has(u.existingId)) { warn({ ...at, code: 'opening_exists', message: `Unit ${u.ref} already has an opening balance: this value is ignored` }); u.openingCents = null; }
     }
     for (const u of units) {
       if (!u.attachedTo && general && u.shares[general.code] === undefined && !u.existingId) {
@@ -283,12 +306,14 @@ export async function planImport(trx: Tx, propertyId: string, buffer: Buffer): P
         keysUpdated: keys.filter((k) => k.existingId).length,
         sharesSet,
         residents: units.filter((u) => u.resident).length,
+        openingBalances: units.filter((u) => u.openingCents !== null).length,
+        openingTotalCents: units.reduce((s, u) => s + (u.openingCents ?? 0), 0),
       },
     },
   };
 }
 
-export async function applyImport(trx: Tx, tenantId: string, propertyId: string, plan: ImportPlan) {
+export async function applyImport(trx: Tx, tenantId: string, propertyId: string, plan: ImportPlan, opts: { openingDate: string; userId: string }) {
   if (plan.errors.length) throw new HttpError(400, 'import_has_errors');
 
   for (const k of plan.keys) {
@@ -348,6 +373,13 @@ export async function applyImport(trx: Tx, tenantId: string, propertyId: string,
         await trx.updateTable('unit_residents').set({ ...values, ...emailChange }).where('id', '=', current.id).execute();
       }
     }
+    if (u.openingCents !== null && !u.attachedTo) {
+      await trx.insertInto('ledger_entries').values({
+        tenant_id: tenantId, property_id: propertyId, unit_id: unitId, entry_date: opts.openingDate, kind: 'opening',
+        description: 'Opening balance / Solde d’ouverture', amount_cents: u.openingCents, created_by: opts.userId,
+      }).execute();
+      await reallocateAccount(trx, tenantId, unitId);
+    }
   }
 }
 
@@ -367,6 +399,7 @@ export async function buildTemplate(): Promise<Buffer> {
     '   Type: apartment, villa, shop, office, parking, storage, plot, other.  Built: Y or N (unbuilt plot = N).',
     '   Attached to: for a parking or store room belonging to an apartment, the reference of that apartment (not billed separately).',
     '   Resident / Email / Phone / Language (EN or FR): the owner (or tenant) who will receive the invitation to the residents\' portal (optional).',
+    '   Opening balance (Rs): what the owner owed on the start date in the previous syndic\'s books or tool (negative = in credit). Main units only, recorded once.',
     '   One column per key code (GEN, ASC, …): the tantièmes of the unit in that key. Leave empty if the unit does not take part.',
     '3. Upload the file: the platform shows an anomaly report first. Nothing is saved until you confirm.',
     '   Existing units with the same reference are updated; nothing is deleted.',
@@ -388,11 +421,12 @@ export async function buildTemplate(): Promise<Buffer> {
     { header: 'Building', width: 14 }, { header: 'Unit', width: 12 }, { header: 'Type', width: 12 }, { header: 'Floor', width: 8 },
     { header: 'Area m2', width: 10 }, { header: 'Built (Y/N)', width: 11 }, { header: 'Attached to', width: 12 },
     { header: 'Resident', width: 24 }, { header: 'Email', width: 28 }, { header: 'Phone', width: 16 }, { header: 'Language', width: 10 },
+    { header: 'Opening balance', width: 16 },
     { header: 'GEN', width: 10 }, { header: 'ASC-A', width: 10 },
   ];
-  units.addRow(['A', 'A-101', 'apartment', '1', 85.5, 'Y', '', 'Marie Dupont', 'marie.dupont@example.com', '+230 5 123 4567', 'FR', 6000, 600]);
-  units.addRow(['A', 'A-102', 'apartment', '1', 62, 'Y', '', 'John Smith', 'john.smith@example.com', '+44 7700 900123', 'EN', 3900, 400]);
-  units.addRow(['A', 'P-01', 'parking', '0', 12.5, 'Y', 'A-101', '', '', '', '', 100, '']);
+  units.addRow(['A', 'A-101', 'apartment', '1', 85.5, 'Y', '', 'Marie Dupont', 'marie.dupont@example.com', '+230 5 123 4567', 'FR', '', 6000, 600]);
+  units.addRow(['A', 'A-102', 'apartment', '1', 62, 'Y', '', 'John Smith', 'john.smith@example.com', '+44 7700 900123', 'EN', '', 3900, 400]);
+  units.addRow(['A', 'P-01', 'parking', '0', 12.5, 'Y', 'A-101', '', '', '', '', '', 100, '']);
   for (const ws of [keys, units]) {
     ws.getRow(1).font = { bold: true };
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9F2EA' } };
