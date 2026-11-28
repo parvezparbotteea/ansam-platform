@@ -4,3 +4,6 @@
 **/.env
 docs
 coverage
+
+**/.env.*
+!.env.example
