@@ -159,7 +159,7 @@ function ResidentModal({ propertyId, row, onClose, onSaved }: { propertyId: stri
 const DOC_CATEGORIES = ['reglement', 'minutes', 'budget', 'accounts', 'insurance', 'contract', 'notice', 'plan', 'other'] as const;
 interface DocRow { id: string; title: string; category: string; file_name: string; size_bytes: number; visibility: 'staff' | 'residents'; status: string; created_at: string; uploaded_by_name: string | null }
 
-function readBase64(file: File): Promise<string> {
+export function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result).split(',')[1] ?? '');

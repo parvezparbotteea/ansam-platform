@@ -24,7 +24,7 @@ const ALLOWED_TYPES: Record<string, string> = {
 };
 
 /** File type is decided from the extension (never trusted from the browser) and checked against the content. */
-function detectType(fileName: string, buf: Buffer): string {
+export function detectType(fileName: string, buf: Buffer): string {
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const mime = ALLOWED_TYPES[ext];
   if (!mime) throw new HttpError(400, 'file_type_not_allowed');

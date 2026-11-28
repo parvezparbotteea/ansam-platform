@@ -6,10 +6,11 @@ import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { api, type Me } from '../api';
 import { ErrorAlert, PageLoader, StatusBadge, useNotify } from '../ui';
 import { AccountsTab, FinanceTab } from './finance';
+import { ArrearsTab, IncidentsTab, PaymentsTab } from './operations';
 import { AnnouncementsTab, DocumentsTab, ResidentsTab } from './property-people';
 
 export const UNIT_TYPES = ['apartment', 'villa', 'shop', 'office', 'parking', 'storage', 'plot', 'other'] as const;
@@ -36,7 +37,8 @@ export function PropertyDetailPage({ me }: { me: Me }) {
   const canEdit = me.role === 'manager_admin' || me.role === 'property_officer';
   const canFinance = canEdit || me.role === 'accountant';
   const q = useQuery({ queryKey: ['property', id], queryFn: () => api.get<PropertyDetail>(`/api/t/properties/${id}`) });
-  const [tab, setTab] = useState<string | null>('overview');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<string | null>(params.get('tab') ?? 'overview');
 
   if (q.isLoading) return <PageLoader />;
   if (!q.data) return <ErrorAlert error={q.error} />;
@@ -50,6 +52,7 @@ export function PropertyDetailPage({ me }: { me: Me }) {
         <Title order={2}>{property.name}</Title>
         <Badge variant="outline" ff="monospace">{property.code}</Badge>
         <StatusBadge status={property.status} />
+        {me.role !== 'read_only' && <Button component="a" href={`/api/t/properties/${property.id}/export`} size="xs" variant="default" ml="auto">{t('property.export')}</Button>}
       </Group>
       <SimpleGrid cols={{ base: 2, sm: 4 }}>
         <Stat label={t('property.units')} value={stats.units} />
@@ -72,6 +75,9 @@ export function PropertyDetailPage({ me }: { me: Me }) {
           <Tabs.Tab value="keys">{t('property.tabKeys')}</Tabs.Tab>
           <Tabs.Tab value="finance">{t('property.tabFinance')}</Tabs.Tab>
           <Tabs.Tab value="accounts">{t('property.tabAccounts')}</Tabs.Tab>
+          <Tabs.Tab value="payments">{t('property.tabPayments')}</Tabs.Tab>
+          <Tabs.Tab value="arrears">{t('property.tabArrears')}</Tabs.Tab>
+          <Tabs.Tab value="incidents">{t('property.tabIncidents')}</Tabs.Tab>
           <Tabs.Tab value="residents">{t('property.tabResidents')}</Tabs.Tab>
           <Tabs.Tab value="documents">{t('property.tabDocuments')}</Tabs.Tab>
           <Tabs.Tab value="announcements">{t('property.tabAnnouncements')}</Tabs.Tab>
@@ -79,6 +85,9 @@ export function PropertyDetailPage({ me }: { me: Me }) {
         </Tabs.List>
         <Tabs.Panel value="finance" pt="md">{tab === 'finance' && <FinanceTab propertyId={property.id} keys={keys} canEdit={canFinance} yearStartMonth={property.yearStartMonth} />}</Tabs.Panel>
         <Tabs.Panel value="accounts" pt="md">{tab === 'accounts' && <AccountsTab propertyId={property.id} canEdit={me.role === 'manager_admin' || me.role === 'accountant'} />}</Tabs.Panel>
+        <Tabs.Panel value="payments" pt="md">{tab === 'payments' && <PaymentsTab propertyId={property.id} canEdit={canFinance} />}</Tabs.Panel>
+        <Tabs.Panel value="arrears" pt="md">{tab === 'arrears' && <ArrearsTab propertyId={property.id} canEdit={canFinance} />}</Tabs.Panel>
+        <Tabs.Panel value="incidents" pt="md">{tab === 'incidents' && <IncidentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="residents" pt="md">{tab === 'residents' && <ResidentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="documents" pt="md">{tab === 'documents' && <DocumentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="announcements" pt="md">{tab === 'announcements' && <AnnouncementsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>

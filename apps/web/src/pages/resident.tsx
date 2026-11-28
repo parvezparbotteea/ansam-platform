@@ -1,6 +1,6 @@
 import {
-  Alert, Anchor, AppShell, Button, Card, Center, Checkbox, Group, Menu, Paper, PasswordInput, SegmentedControl, Stack, Tabs, Text,
-  TextInput, Title, UnstyledButton,
+  Alert, Anchor, AppShell, Badge, Button, Card, Center, Checkbox, FileButton, Group, Menu, Modal, NumberInput, Paper, PasswordInput, SegmentedControl, Select,
+  Stack, Tabs, Text, Textarea, TextInput, Title, UnstyledButton,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,7 +10,8 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } fr
 import { api, ApiError, formatDate, formatRs, type Me } from '../api';
 import { setLanguage } from '../i18n';
 import { ErrorAlert, PageLoader, useNotify } from '../ui';
-import { formatSize } from './property-people';
+import { NewIncidentModal, PAY_METHODS, STATUS_COLOR, Timeline, type IncidentUpdate } from './operations';
+import { formatSize, readBase64 } from './property-people';
 
 // ------------------------------------------------------------------ public self-registration page
 interface Invitation { fullName: string; email: string; managerName: string; propertyName: string; unitRef: string; language: 'en' | 'fr'; existingAccount: boolean }
@@ -144,6 +145,7 @@ export function ResidentApp({ me }: { me: Me }) {
             <Tabs.List grow>
               <Tabs.Tab value="home">{t('portal.home')}</Tabs.Tab>
               <Tabs.Tab value="account">{t('portal.account')}</Tabs.Tab>
+              <Tabs.Tab value="incidents">{t('portal.incidents')}</Tabs.Tab>
               <Tabs.Tab value="documents">{t('portal.documents')}</Tabs.Tab>
               <Tabs.Tab value="news">{t('portal.news')}</Tabs.Tab>
               <Tabs.Tab value="profile">{t('portal.profile')}</Tabs.Tab>
@@ -152,6 +154,7 @@ export function ResidentApp({ me }: { me: Me }) {
           <Routes>
             <Route index element={<PortalHome me={me} />} />
             <Route path="account" element={<PortalAccount />} />
+            <Route path="incidents" element={<PortalIncidents />} />
             <Route path="documents" element={<PortalDocuments />} />
             <Route path="news" element={<PortalNews />} />
             <Route path="profile" element={<PortalProfile />} />
@@ -222,13 +225,62 @@ interface AccountData {
   payTo: { bank_name: string | null; bank_account_name: string | null; bank_account_number: string | null; juice_number: string | null };
 }
 
+interface MyPayments {
+  declarations: { id: string; unit_id: string; amount_cents: number; paid_on: string; method: string; reference: string | null; status: string; reject_reason: string | null; created_at: string }[];
+  receipts: { id: string; unit_id: string; receipt_number: number; amount_cents: number; paid_on: string; method: string; status: string }[];
+}
+
+function DeclarePaymentModal({ unitId, balance, reference, onClose }: { unitId: string; balance: number; reference: string | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const notify = useNotify();
+  const [amountRs, setAmount] = useState<number | string>(balance > 0 ? balance / 100 : '');
+  const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
+  const [method, setMethod] = useState('bank_transfer');
+  const [ref, setRef] = useState(reference ?? '');
+  const [note, setNote] = useState('');
+  const [proof, setProof] = useState<File | null>(null);
+  const send = useMutation({
+    mutationFn: async () => api.post('/api/r/payments', {
+      unitId, amountCents: Math.round(Number(amountRs) * 100), paidOn, method, reference: ref || null, note: note || null,
+      ...(proof ? { proof: { fileName: proof.name, fileBase64: await readBase64(proof) } } : {}),
+    }),
+    onSuccess: () => { notify.ok(t('portal.declared')); void qc.invalidateQueries({ queryKey: ['r-payments'] }); onClose(); },
+  });
+  return (
+    <Modal opened onClose={onClose} title={t('portal.iHavePaid')}>
+      <Stack>
+        <Text size="sm">{t('portal.declareText')}</Text>
+        <ErrorAlert error={send.error} />
+        <NumberInput label={t('payments.amountRs')} required min={0.01} decimalScale={2} thousandSeparator="," value={amountRs} onChange={setAmount} />
+        <TextInput type="date" label={t('payments.paidOn')} required value={paidOn} onChange={(e) => setPaidOn(e.currentTarget.value)} />
+        <Select label={t('payments.method')} allowDeselect={false} value={method} onChange={(v) => setMethod(v ?? 'bank_transfer')}
+          data={PAY_METHODS.map((m) => ({ value: m, label: t(`payments.methods.${m}`) }))} />
+        <TextInput label={t('payments.bankReference')} value={ref} onChange={(e) => setRef(e.currentTarget.value)} />
+        <Textarea label={t('portal.note')} autosize value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+        <Group>
+          <FileButton onChange={setProof} accept="image/jpeg,image/png,image/webp,application/pdf">{(props) => <Button {...props} variant="light" size="xs">{t('portal.addProof')}</Button>}</FileButton>
+          {proof && <Text size="xs">{proof.name}</Text>}
+        </Group>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button disabled={!(Number(amountRs) > 0)} loading={send.isPending} onClick={() => send.mutate()}>{t('portal.send')}</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
 function PortalAccount() {
   const { t } = useTranslation();
   const q = useQuery({ queryKey: ['r-account'], queryFn: () => api.get<AccountData[]>('/api/r/account') });
+  const pays = useQuery({ queryKey: ['r-payments'], queryFn: () => api.get<MyPayments>('/api/r/payments') });
+  const [declaring, setDeclaring] = useState<{ unitId: string; balance: number; reference: string | null } | null>(null);
   if (q.isLoading) return <PageLoader />;
   return (
     <Stack>
       <ErrorAlert error={q.error} />
+      {declaring && <DeclarePaymentModal {...declaring} onClose={() => setDeclaring(null)} />}
       {(q.data ?? []).map((a) => {
         const latest = a.notices[0];
         return (
@@ -246,9 +298,38 @@ function PortalAccount() {
                 <Text size="lg" fw={700} ff="monospace">{latest.payment_reference}</Text>
                 {a.payTo.bank_account_number && <Text size="sm" mt={4}>{t('portal.bankTransfer')}: {[a.payTo.bank_name, a.payTo.bank_account_name, a.payTo.bank_account_number].filter(Boolean).join(' · ')}</Text>}
                 {a.payTo.juice_number && <Text size="sm">Juice: {a.payTo.juice_number}</Text>}
-                <Text size="xs" c="dimmed" mt={4}>{t('portal.paySoon')}</Text>
+                <Button mt="sm" onClick={() => setDeclaring({ unitId: a.unitId, balance: a.balanceCents, reference: latest.payment_reference })}>{t('portal.iHavePaid')}</Button>
+                <Text size="xs" c="dimmed" mt={4}>{t('portal.iHavePaidHelp')}</Text>
               </Card>
             )}
+            {(() => {
+              const decls = (pays.data?.declarations ?? []).filter((d) => d.unit_id === a.unitId && d.status !== 'confirmed');
+              const recs = (pays.data?.receipts ?? []).filter((r) => r.unit_id === a.unitId);
+              if (!decls.length && !recs.length) return null;
+              return (
+                <Card withBorder>
+                  <Text fw={600} mb="xs">{t('portal.myPayments')}</Text>
+                  {decls.map((d) => (
+                    <Group key={d.id} justify="space-between" mb={6} wrap="nowrap">
+                      <div>
+                        <Text size="sm">{formatRs(d.amount_cents)} · {formatDate(d.paid_on).slice(0, 10)}</Text>
+                        {d.reject_reason && <Text size="xs" c="red">{d.reject_reason}</Text>}
+                      </div>
+                      <Badge color={d.status === 'pending' ? 'blue' : 'red'} variant="light">{t(`payments.status.${d.status}`)}</Badge>
+                    </Group>
+                  ))}
+                  {recs.map((r) => (
+                    <Group key={r.id} justify="space-between" mb={6} wrap="nowrap">
+                      <Text size="sm">{t('portal.receipt', { n: r.receipt_number })} · {formatRs(r.amount_cents)} · {formatDate(r.paid_on).slice(0, 10)}</Text>
+                      <Group gap="xs" wrap="nowrap">
+                        {r.status === 'reversed' && <Badge color="red" variant="light">{t('payments.status.reversed')}</Badge>}
+                        <Anchor size="sm" href={`/api/r/receipts/${r.id}/pdf`} target="_blank">PDF</Anchor>
+                      </Group>
+                    </Group>
+                  ))}
+                </Card>
+              );
+            })()}
             <Card withBorder>
               <Text fw={600} mb="xs">{t('portal.notices')}</Text>
               {a.notices.length === 0 && <Text size="sm" c="dimmed">{t('common.none')}</Text>}
@@ -284,6 +365,68 @@ function PortalAccount() {
           </Stack>
         );
       })}
+    </Stack>
+  );
+}
+
+interface MyIncident { id: string; number: number; title: string; status: string; category: string; urgency: string; created_at: string; updated_at: string; property_name: string; unit_ref: string | null }
+
+function PortalIncidents() {
+  const { t } = useTranslation();
+  const home = useHome();
+  const q = useQuery({ queryKey: ['r-incidents'], queryFn: () => api.get<MyIncident[]>('/api/r/incidents') });
+  const [creating, setCreating] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const units = (home.data?.units ?? []).map((u) => ({ value: u.unit_id, label: `${u.property_name} · ${u.ref}` }));
+  if (open) return <PortalIncidentDetail id={open} onBack={() => setOpen(null)} />;
+  return (
+    <Stack>
+      <Button onClick={() => setCreating(true)} disabled={!units.length}>{t('incidents.new')}</Button>
+      {q.isLoading && <PageLoader />}
+      {(q.data ?? []).length === 0 && !q.isLoading && <Text c="dimmed" size="sm">{t('portal.noIncidents')}</Text>}
+      {(q.data ?? []).map((i) => (
+        <Card key={i.id} withBorder padding="sm" style={{ cursor: 'pointer' }} onClick={() => setOpen(i.id)}>
+          <Group justify="space-between" wrap="nowrap">
+            <div>
+              <Text fw={500} size="sm">#{i.number} · {i.title}</Text>
+              <Text size="xs" c="dimmed">{formatDate(i.created_at)} · {t(`incidents.categories.${i.category}`)}</Text>
+            </div>
+            <Badge color={STATUS_COLOR[i.status]} variant="light">{t(`incidents.statuses.${i.status}`)}</Badge>
+          </Group>
+        </Card>
+      ))}
+      {creating && <NewIncidentModal url="/api/r/incidents" units={units} onClose={() => setCreating(false)} />}
+    </Stack>
+  );
+}
+
+function PortalIncidentDetail({ id, onBack }: { id: string; onBack: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['r-incident', id], queryFn: () => api.get<{ incident: MyIncident & { description: string; location: string | null }; updates: IncidentUpdate[] }>(`/api/r/incidents/${id}`) });
+  const [message, setMessage] = useState('');
+  const send = useMutation({
+    mutationFn: () => api.post(`/api/r/incidents/${id}/comments`, { message }),
+    onSuccess: () => { setMessage(''); void qc.invalidateQueries({ queryKey: ['r-incident', id] }); },
+  });
+  if (!q.data) return <PageLoader />;
+  const i = q.data.incident;
+  return (
+    <Stack>
+      <Anchor size="sm" component="button" onClick={onBack}>← {t('common.back')}</Anchor>
+      <Card withBorder>
+        <Group justify="space-between"><Text fw={600}>#{i.number} · {i.title}</Text><Badge color={STATUS_COLOR[i.status]} variant="light">{t(`incidents.statuses.${i.status}`)}</Badge></Group>
+        <Text size="sm" mt="xs" style={{ whiteSpace: 'pre-wrap' }}>{i.description}</Text>
+        <Text size="xs" c="dimmed" mt={4}>{formatDate(i.created_at)}{i.location ? ` · ${i.location}` : ''}</Text>
+      </Card>
+      <Timeline updates={q.data.updates} photoUrl={(aid) => `/api/r/incidents/${id}/attachments/${aid}`} />
+      {i.status !== 'closed' && (
+        <Card withBorder>
+          <ErrorAlert error={send.error} />
+          <Textarea label={t('portal.addMessage')} autosize minRows={2} value={message} onChange={(e) => setMessage(e.currentTarget.value)} />
+          <Group justify="flex-end" mt="xs"><Button size="xs" disabled={!message.trim()} loading={send.isPending} onClick={() => send.mutate()}>{t('portal.send')}</Button></Group>
+        </Card>
+      )}
     </Stack>
   );
 }

@@ -7,6 +7,7 @@ import type { MembershipRole } from '../db/types.js';
 import {
   budgetTotals, cancelCall, createDraftCall, issueCall, loadBudget, noticePdf, statement, today,
 } from '../finance/service.js';
+import { reallocateAccount } from '../finance/payments.js';
 import { clientIp, HttpError, parse, requireTenant, tenantTx } from '../http.js';
 import { loadProperty } from './properties.js';
 
@@ -299,6 +300,7 @@ export async function financeRoutes(app: FastifyInstance) {
         tenant_id: a.tenantId, property_id: propertyId, unit_id: uid, entry_date: body.date, kind: 'opening', description: body.description,
         amount_cents: body.amountCents, created_by: a.user.id,
       }).execute();
+      await reallocateAccount(trx, a.tenantId, uid);
       await audit(trx, { action: 'ledger.opening_balance', tenantId: a.tenantId, userId: a.user.id, entityType: 'unit', entityId: uid, ip: clientIp(req), details: body });
       return { ok: true };
     });

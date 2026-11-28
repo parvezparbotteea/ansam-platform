@@ -92,6 +92,105 @@ export function callEmail(lang: Lang, p: {
   };
 }
 
+export function receiptEmail(lang: Lang, p: { name: string; propertyName: string; unitRef: string; receiptNumber: number; amount: number; paidOn: string; balance: number; url: string }) {
+  const fr = lang === 'fr';
+  return {
+    subject: fr ? `${p.propertyName} : reçu n° ${p.receiptNumber} — ${formatRs(p.amount)}` : `${p.propertyName}: receipt no. ${p.receiptNumber} — ${formatRs(p.amount)}`,
+    ...layout({
+      heading: fr ? `Reçu n° ${p.receiptNumber}` : `Receipt no. ${p.receiptNumber}`,
+      paragraphs: fr ? [
+        `Bonjour ${p.name},`,
+        `Nous confirmons la réception de votre paiement de ${formatRs(p.amount)} du ${formatDateFr(p.paidOn)} pour le lot ${p.unitRef}. Merci.`,
+        p.balance > 0 ? `Solde restant dû : ${formatRs(p.balance)}.` : p.balance < 0 ? `Votre compte est créditeur de ${formatRs(-p.balance)}.` : 'Votre compte est à jour.',
+        'Le reçu (PDF) est disponible dans l’espace résidents.',
+      ] : [
+        `Hello ${p.name},`,
+        `We confirm receipt of your payment of ${formatRs(p.amount)} dated ${formatDateFr(p.paidOn)} for unit ${p.unitRef}. Thank you.`,
+        p.balance > 0 ? `Remaining balance due: ${formatRs(p.balance)}.` : p.balance < 0 ? `Your account is in credit by ${formatRs(-p.balance)}.` : 'Your account is up to date.',
+        'The receipt (PDF) is available in the residents\' portal.',
+      ],
+      button: { label: fr ? 'Voir mon compte' : 'View my account', url: p.url },
+      footer: fr ? `Reçu émis pour la copropriété ${p.propertyName}.` : `Receipt issued for ${p.propertyName}.`,
+    }),
+  };
+}
+
+export function declarationRejectedEmail(lang: Lang, p: { name: string; propertyName: string; amount: number; paidOn: string; reason: string; url: string }) {
+  const fr = lang === 'fr';
+  return {
+    subject: fr ? `${p.propertyName} : paiement déclaré non confirmé` : `${p.propertyName}: declared payment not confirmed`,
+    ...layout({
+      heading: fr ? 'Paiement non confirmé' : 'Payment not confirmed',
+      paragraphs: fr ? [
+        `Bonjour ${p.name},`,
+        `Le syndic n’a pas pu confirmer le paiement de ${formatRs(p.amount)} du ${formatDateFr(p.paidOn)} que vous avez déclaré.`,
+        `Motif : ${p.reason}`, 'Vérifiez votre virement ou contactez votre syndic.',
+      ] : [
+        `Hello ${p.name},`,
+        `The managing agent could not confirm the payment of ${formatRs(p.amount)} dated ${formatDateFr(p.paidOn)} that you declared.`,
+        `Reason: ${p.reason}`, 'Please check your transfer or contact your managing agent.',
+      ],
+      button: { label: fr ? 'Voir mon compte' : 'View my account', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}
+
+export function reminderEmail(lang: Lang, p: { name: string; propertyName: string; unitRef: string; overdue: number; oldestDue: string; level: number; reference: string | null; pay: PayTo; url: string }) {
+  const fr = lang === 'fr';
+  const second = p.level >= 2;
+  return {
+    subject: fr ? `${p.propertyName} : ${second ? 'deuxième rappel' : 'rappel'} — lot ${p.unitRef}` : `${p.propertyName}: ${second ? 'second reminder' : 'reminder'} — unit ${p.unitRef}`,
+    ...layout({
+      heading: fr ? (second ? 'Deuxième rappel de paiement' : 'Rappel de paiement') : (second ? 'Second payment reminder' : 'Payment reminder'),
+      paragraphs: [
+        fr ? `Bonjour ${p.name},` : `Hello ${p.name},`,
+        fr
+          ? `Sauf erreur de notre part, ${formatRs(p.overdue)} reste dû sur le compte du lot ${p.unitRef} (échéance la plus ancienne : ${formatDateFr(p.oldestDue)}).`
+          : `Unless we are mistaken, ${formatRs(p.overdue)} is still due on the account of unit ${p.unitRef} (oldest due date: ${formatDateFr(p.oldestDue)}).`,
+        second
+          ? (fr ? 'Merci de régulariser sans délai pour éviter une mise en demeure, qui fait courir des intérêts (art. 664-77 du Code Civil).' : 'Please settle without delay to avoid a formal demand, from which interest runs (art. 664-77 Civil Code).')
+          : (fr ? 'Si vous avez déjà payé, merci de ne pas tenir compte de ce message ou de le déclarer dans l’espace résidents.' : 'If you have already paid, please ignore this message or declare the payment in the residents\' portal.'),
+        ...payLines(lang, p.reference ?? '—', p.pay),
+      ],
+      button: { label: fr ? 'Voir mon compte' : 'View my account', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}
+
+export function incidentStaffEmail(p: { propertyName: string; number: number; title: string; description: string; urgency: string; reporter: string; unitRef: string | null; url: string }) {
+  return {
+    subject: `[${p.propertyName}] ${p.urgency === 'emergency' || p.urgency === 'high' ? '⚠ ' : ''}Incident #${p.number}: ${p.title}`,
+    ...layout({
+      heading: `Incident #${p.number} — ${p.title}`,
+      paragraphs: [`${p.reporter}${p.unitRef ? ` (${p.unitRef})` : ''} · urgency: ${p.urgency}`, p.description],
+      button: { label: 'Open the incident', url: p.url },
+      footer: `New incident reported for ${p.propertyName}.`,
+    }),
+  };
+}
+
+export function incidentUpdateEmail(lang: Lang, p: { name: string; propertyName: string; number: number; title: string; status: string | null; message: string | null; url: string }) {
+  const fr = lang === 'fr';
+  const statusFr: Record<string, string> = { acknowledged: 'pris en compte', in_progress: 'en cours de traitement', resolved: 'résolu', closed: 'clôturé', rejected: 'non retenu' };
+  const statusEn: Record<string, string> = { acknowledged: 'acknowledged', in_progress: 'in progress', resolved: 'resolved', closed: 'closed', rejected: 'not accepted' };
+  const st = p.status ? (fr ? statusFr[p.status] : statusEn[p.status]) ?? p.status : null;
+  return {
+    subject: fr ? `${p.propertyName} : incident n° ${p.number}${st ? ` ${st}` : ' — nouveau message'}` : `${p.propertyName}: incident #${p.number}${st ? ` ${st}` : ' — new message'}`,
+    ...layout({
+      heading: `${fr ? 'Incident n°' : 'Incident #'}${p.number} — ${p.title}`,
+      paragraphs: [
+        fr ? `Bonjour ${p.name},` : `Hello ${p.name},`,
+        ...(st ? [fr ? `Statut : ${st}.` : `Status: ${st}.`] : []),
+        ...(p.message ? [p.message] : []),
+      ],
+      button: { label: fr ? 'Suivre l’incident' : 'Follow the incident', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}
+
 export function announcementEmail(lang: Lang, p: { name: string; propertyName: string; title: string; body: string; url: string }) {
   if (lang === 'fr') {
     return {

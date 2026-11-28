@@ -4,7 +4,7 @@ import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, formatDate, type Me, type Role } from '../api';
+import { api, formatDate, formatRs, type Me, type Role } from '../api';
 import { ErrorAlert, PageLoader, StatusBadge, TempPasswordModal, useNotify } from '../ui';
 import { AuditTable, type AuditRow } from './operator';
 
@@ -17,29 +17,68 @@ interface Property { id: string; name: string; code: string; address: string | n
 const useAccount = () => useQuery({ queryKey: ['account'], queryFn: () => api.get<Account>('/api/t/account') });
 const useProperties = () => useQuery({ queryKey: ['properties'], queryFn: () => api.get<Property[]>('/api/t/properties') });
 
+interface DashRow {
+  id: string; name: string; code: string; accounts: number; calledYtdCents: number; collectedYtdCents: number; collectionRate: number | null;
+  balanceCents: number; overdueCents: number; pending_payments: number; open_incidents: number; new_incidents: number; residents: number; registered: number;
+}
+
 export function DashboardPage({ me }: { me: Me }) {
   const { t } = useTranslation();
   const account = useAccount();
-  const props = useProperties();
+  const q = useQuery({ queryKey: ['dashboard'], queryFn: () => api.get<{ year: number; properties: DashRow[] }>('/api/t/dashboard') });
+  const rows = q.data?.properties ?? [];
+  const sum = (k: keyof DashRow) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+  const called = sum('calledYtdCents');
+  const collected = sum('collectedYtdCents');
+  const tile = (label: string, value: string | number, color?: string) => (
+    <Card withBorder>
+      <Text size="xs" c="dimmed" tt="uppercase">{label}</Text>
+      <Text size="xl" fw={700} c={color}>{value}</Text>
+    </Card>
+  );
   return (
     <Stack>
-      <Title order={2}>{t('tenant.welcome', { name: me.user.fullName })}</Title>
-      <Text c="dimmed">{account.data?.name}</Text>
-      <SimpleGrid cols={{ base: 1, sm: 3 }}>
-        <Card withBorder>
-          <Text size="xs" c="dimmed" tt="uppercase">{t('tenant.propertiesCount')}</Text>
-          <Text size="xl" fw={700}>{props.data?.length ?? '…'}</Text>
-        </Card>
-        <Card withBorder>
-          <Text size="xs" c="dimmed" tt="uppercase">{t('tenant.staffCount')}</Text>
-          <Text size="xl" fw={700}>{account.data ? `${account.data.staffCount} / ${account.data.staffLimit}` : '…'}</Text>
-        </Card>
-        <Card withBorder>
-          <Text size="xs" c="dimmed" tt="uppercase">{t('common.role')}</Text>
-          <Text size="xl" fw={700}>{me.role ? t(`roles.${me.role}`) : '—'}</Text>
-        </Card>
-      </SimpleGrid>
-      <Alert variant="light" color="teal">{t('tenant.soon')}</Alert>
+      <div>
+        <Title order={2}>{t('tenant.welcome', { name: me.user.fullName })}</Title>
+        <Text c="dimmed">{account.data?.name}</Text>
+      </div>
+      {q.isLoading ? <PageLoader /> : (
+        <>
+          <SimpleGrid cols={{ base: 2, md: 5 }}>
+            {tile(t('dashboard.called', { year: q.data?.year }), formatRs(called))}
+            {tile(t('dashboard.collected'), `${formatRs(collected)}${called ? ` · ${Math.round((collected / called) * 100)}%` : ''}`)}
+            {tile(t('dashboard.overdue'), formatRs(sum('overdueCents')), sum('overdueCents') > 0 ? 'orange.8' : undefined)}
+            {tile(t('dashboard.toConfirm'), sum('pending_payments'), sum('pending_payments') > 0 ? 'blue' : undefined)}
+            {tile(t('dashboard.openIncidents'), sum('open_incidents'), sum('new_incidents') > 0 ? 'red' : undefined)}
+          </SimpleGrid>
+          <Card withBorder>
+            <Table.ScrollContainer minWidth={820}>
+              <Table fz="sm" striped highlightOnHover>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>{t('nav.properties')}</Table.Th><Table.Th ta="right">{t('dashboard.called', { year: q.data?.year })}</Table.Th><Table.Th ta="right">{t('dashboard.collected')}</Table.Th>
+                    <Table.Th ta="right">{t('dashboard.overdue')}</Table.Th><Table.Th ta="right">{t('dashboard.toConfirm')}</Table.Th><Table.Th ta="right">{t('dashboard.openIncidents')}</Table.Th><Table.Th ta="right">{t('dashboard.registered')}</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {rows.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" size="sm">{t('common.none')}</Text></Table.Td></Table.Tr>}
+                  {rows.map((r) => (
+                    <Table.Tr key={r.id}>
+                      <Table.Td><Anchor component={Link} to={`/app/properties/${r.id}`}>{r.name}</Anchor></Table.Td>
+                      <Table.Td ta="right">{formatRs(r.calledYtdCents)}</Table.Td>
+                      <Table.Td ta="right">{formatRs(r.collectedYtdCents)}{r.collectionRate !== null && <Text span size="xs" c="dimmed"> · {r.collectionRate}%</Text>}</Table.Td>
+                      <Table.Td ta="right" c={r.overdueCents > 0 ? 'orange.8' : undefined}>{formatRs(r.overdueCents)}</Table.Td>
+                      <Table.Td ta="right">{r.pending_payments ? <Anchor component={Link} to={`/app/properties/${r.id}?tab=payments`}>{r.pending_payments}</Anchor> : 0}</Table.Td>
+                      <Table.Td ta="right">{r.open_incidents ? <Anchor component={Link} to={`/app/properties/${r.id}?tab=incidents`} c={r.new_incidents ? 'red' : undefined}>{r.open_incidents}{r.new_incidents ? ` (${r.new_incidents} ${t('dashboard.new')})` : ''}</Anchor> : 0}</Table.Td>
+                      <Table.Td ta="right">{r.registered} / {r.residents}</Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          </Card>
+        </>
+      )}
     </Stack>
   );
 }

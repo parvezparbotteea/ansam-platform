@@ -6,6 +6,7 @@ import { queueEmail } from '../email.js';
 import { HttpError } from '../http.js';
 import { callEmail, type PayTo } from '../messages.js';
 import { noticeLabels, renderNoticePdf } from '../pdf/notice.js';
+import { reallocateAccount } from './payments.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -161,6 +162,8 @@ export async function issueCall(trx: Tx, opts: { tenantId: string; propertyId: s
     }
   }
   await trx.updateTable('calls').set({ status: 'issued', issued_at: new Date(), issued_by: opts.userId }).where('id', '=', call.id).execute();
+  // advance payments already on an account now settle this call
+  for (const n of notices) await reallocateAccount(trx, opts.tenantId, n.unit_id);
 
   // email each account's resident, in their language
   const pay: PayTo = { bankName: property.bank_name, accountName: property.bank_account_name, accountNumber: property.bank_account_number, juiceNumber: property.juice_number };
@@ -198,6 +201,8 @@ export async function cancelCall(trx: Tx, opts: { tenantId: string; propertyId: 
     }).execute();
   }
   await trx.updateTable('calls').set({ status: 'cancelled', cancelled_at: new Date(), cancel_reason: opts.reason }).where('id', '=', call.id).execute();
+  // payments that had settled this call are freed and settle other amounts (or stay as credit)
+  for (const unitId of new Set(entries.map((e) => e.unit_id))) await reallocateAccount(trx, opts.tenantId, unitId);
   return { reversed: entries.length };
 }
 

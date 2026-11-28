@@ -12,6 +12,9 @@ import { authRoutes } from './routes/auth.js';
 import { operatorRoutes } from './routes/operator.js';
 import { documentRoutes } from './routes/documents.js';
 import { financeRoutes } from './routes/finance.js';
+import { incidentRoutes } from './routes/incidents.js';
+import { paymentRoutes } from './routes/payments.js';
+import { reportRoutes } from './routes/reports.js';
 import { propertyRoutes } from './routes/properties.js';
 import { publicRoutes } from './routes/public.js';
 import { residentPortalRoutes } from './routes/resident.js';
@@ -81,6 +84,9 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
   await app.register(publicRoutes);
   await app.register(residentPortalRoutes);
   await app.register(financeRoutes);
+  await app.register(paymentRoutes);
+  await app.register(incidentRoutes);
+  await app.register(reportRoutes);
 
   // Single-page web app (built by apps/web) served from the same origin.
   const dist = webDist();

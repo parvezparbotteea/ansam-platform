@@ -295,7 +295,115 @@ export interface LedgerEntriesTable {
   amount_cents: number;
   notice_id: string | null;
   reverses_entry_id: string | null;
+  payment_id: string | null;
   created_by: string | null;
+  created_at: GenTimestamp;
+}
+
+export type PayMethod = 'bank_transfer' | 'juice' | 'cheque' | 'cash' | 'other';
+
+export interface AttachmentsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  content: Buffer;
+  uploaded_by: string | null;
+  created_at: GenTimestamp;
+}
+
+export interface PaymentDeclarationsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string;
+  declared_by: string | null;
+  amount_cents: number;
+  paid_on: DateCol;
+  method: PayMethod;
+  reference: string | null;
+  note: string | null;
+  proof_id: string | null;
+  status: Generated<'pending' | 'confirmed' | 'rejected'>;
+  reviewed_by: string | null;
+  reviewed_at: Date | null;
+  reject_reason: string | null;
+  created_at: GenTimestamp;
+}
+
+export interface PaymentsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string;
+  receipt_number: number;
+  amount_cents: number;
+  paid_on: DateCol;
+  method: PayMethod;
+  reference: string | null;
+  declaration_id: string | null;
+  ledger_entry_id: string | null;
+  status: Generated<'active' | 'reversed'>;
+  reversed_at: Date | null;
+  reverse_reason: string | null;
+  recorded_by: string | null;
+  emailed_at: Date | null;
+  created_at: GenTimestamp;
+}
+
+export interface PaymentAllocationsTable {
+  tenant_id: string;
+  payment_id: string;
+  target_entry_id: string;
+  amount_cents: number;
+}
+
+export interface RemindersTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string;
+  level: Generated<number>;
+  overdue_cents: number;
+  sent_to: string | null;
+  sent_by: string | null;
+  created_at: GenTimestamp;
+}
+
+export type IncidentStatus = 'new' | 'acknowledged' | 'in_progress' | 'resolved' | 'closed' | 'rejected';
+
+export interface IncidentsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string | null;
+  number: number;
+  reported_by: string | null;
+  reporter_name: string | null;
+  title: string;
+  description: string;
+  category: Generated<string>;
+  location: string | null;
+  urgency: Generated<'low' | 'normal' | 'high' | 'emergency'>;
+  status: Generated<IncidentStatus>;
+  assigned_to: string | null;
+  acknowledged_at: Date | null;
+  resolved_at: Date | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface IncidentUpdatesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  incident_id: string;
+  author_id: string | null;
+  author_name: string | null;
+  from_staff: Generated<boolean>;
+  message: string | null;
+  status_change: string | null;
+  attachment_id: string | null;
   created_at: GenTimestamp;
 }
 
@@ -353,6 +461,13 @@ export interface DB {
   call_notices: CallNoticesTable;
   call_lines: CallLinesTable;
   ledger_entries: LedgerEntriesTable;
+  attachments: AttachmentsTable;
+  payment_declarations: PaymentDeclarationsTable;
+  payments: PaymentsTable;
+  payment_allocations: PaymentAllocationsTable;
+  reminders: RemindersTable;
+  incidents: IncidentsTable;
+  incident_updates: IncidentUpdatesTable;
   membership_properties: MembershipPropertiesTable;
   sessions: SessionsTable;
   audit_events: AuditEventsTable;
