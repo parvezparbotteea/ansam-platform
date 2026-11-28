@@ -1,0 +1,41 @@
+# Local sandbox.
+#   docker compose up -d db                 -> Postgres only (run api/web with npm for development)
+#   docker compose --profile app up --build -> production-like build of the whole app on http://localhost:8080
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ansam
+    ports:
+      - "5434:5432"
+    volumes:
+      - ansam_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DATABASE_URL: postgres://postgres:postgres@db:5432/ansam
+      APP_DB_PASSWORD: local-app-password
+      APP_SECRET: local-dev-secret-change-me-0123456789abcdef
+      APP_ORIGIN: http://localhost:8080
+      COOKIE_SECURE: "false"
+      SUPERADMIN_EMAIL: admin@digibreez.local
+      SUPERADMIN_PASSWORD: ChangeMe-Local-123
+    ports:
+      - "8080:8080"
+
+volumes:
+  ansam_pg:

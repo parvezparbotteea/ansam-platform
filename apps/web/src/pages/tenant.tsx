@@ -1,0 +1,243 @@
+import { Alert, Button, Card, Group, Menu, Modal, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { useForm } from '@mantine/form';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { api, formatDate, type Me, type Role } from '../api';
+import { ErrorAlert, PageLoader, StatusBadge, TempPasswordModal, useNotify } from '../ui';
+import { AuditTable, type AuditRow } from './operator';
+
+interface Account {
+  id: string; name: string; brn: string | null; vatNumber: string | null; email: string | null; phone: string | null;
+  address: string | null; staffLimit: number; staffCount: number; modules: string[];
+}
+interface Property { id: string; name: string; code: string; address: string | null; status: string; created_at: string }
+
+const useAccount = () => useQuery({ queryKey: ['account'], queryFn: () => api.get<Account>('/api/t/account') });
+const useProperties = () => useQuery({ queryKey: ['properties'], queryFn: () => api.get<Property[]>('/api/t/properties') });
+
+export function DashboardPage({ me }: { me: Me }) {
+  const { t } = useTranslation();
+  const account = useAccount();
+  const props = useProperties();
+  return (
+    <Stack>
+      <Title order={2}>{t('tenant.welcome', { name: me.user.fullName })}</Title>
+      <Text c="dimmed">{account.data?.name}</Text>
+      <SimpleGrid cols={{ base: 1, sm: 3 }}>
+        <Card withBorder>
+          <Text size="xs" c="dimmed" tt="uppercase">{t('tenant.propertiesCount')}</Text>
+          <Text size="xl" fw={700}>{props.data?.length ?? '…'}</Text>
+        </Card>
+        <Card withBorder>
+          <Text size="xs" c="dimmed" tt="uppercase">{t('tenant.staffCount')}</Text>
+          <Text size="xl" fw={700}>{account.data ? `${account.data.staffCount} / ${account.data.staffLimit}` : '…'}</Text>
+        </Card>
+        <Card withBorder>
+          <Text size="xs" c="dimmed" tt="uppercase">{t('common.role')}</Text>
+          <Text size="xl" fw={700}>{me.role ? t(`roles.${me.role}`) : '—'}</Text>
+        </Card>
+      </SimpleGrid>
+      <Alert variant="light" color="teal">{t('tenant.soon')}</Alert>
+    </Stack>
+  );
+}
+
+export function PropertiesPage({ me }: { me: Me }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const q = useProperties();
+  const [open, setOpen] = useState(false);
+  const canEdit = me.role === 'manager_admin' || me.role === 'property_officer';
+  const form = useForm({ initialValues: { name: '', code: '', address: '' } });
+  const create = useMutation({
+    mutationFn: (v: typeof form.values) => api.post('/api/t/properties', v),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['properties'] }); form.reset(); setOpen(false); },
+  });
+
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <Title order={2}>{t('nav.properties')}</Title>
+        {canEdit && <Button onClick={() => setOpen(true)}>{t('tenant.newProperty')}</Button>}
+      </Group>
+      {q.isLoading ? <PageLoader /> : <ErrorAlert error={q.error} />}
+      {q.data && (
+        <Table.ScrollContainer minWidth={500}>
+          <Table striped>
+            <Table.Thead>
+              <Table.Tr><Table.Th>{t('tenant.code')}</Table.Th><Table.Th>{t('common.name')}</Table.Th><Table.Th>{t('common.address')}</Table.Th><Table.Th>{t('common.status')}</Table.Th></Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {q.data.length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed">{t('common.none')}</Text></Table.Td></Table.Tr>}
+              {q.data.map((p) => (
+                <Table.Tr key={p.id}>
+                  <Table.Td ff="monospace">{p.code}</Table.Td><Table.Td>{p.name}</Table.Td>
+                  <Table.Td>{p.address ?? '—'}</Table.Td><Table.Td><StatusBadge status={p.status} /></Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+      <Modal opened={open} onClose={() => setOpen(false)} title={t('tenant.newProperty')}>
+        <form onSubmit={form.onSubmit((v) => create.mutate(v))}>
+          <Stack>
+            <ErrorAlert error={create.error} />
+            <TextInput label={t('common.name')} required {...form.getInputProps('name')} />
+            <TextInput label={t('tenant.code')} description={t('tenant.codeHelp')} required {...form.getInputProps('code')} />
+            <TextInput label={t('common.address')} {...form.getInputProps('address')} />
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+              <Button type="submit" loading={create.isPending}>{t('common.create')}</Button>
+            </Group>
+          </Stack>
+        </form>
+      </Modal>
+    </Stack>
+  );
+}
+
+interface StaffRow { id: string; role: Role; status: string; email: string; full_name: string; last_login_at: string | null; totp_enabled: boolean }
+const STAFF_ROLES: Role[] = ['manager_admin', 'property_officer', 'accountant', 'read_only'];
+
+export function StaffPage() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const notify = useNotify();
+  const account = useAccount();
+  const q = useQuery({ queryKey: ['staff'], queryFn: () => api.get<StaffRow[]>('/api/t/staff') });
+  const [open, setOpen] = useState(false);
+  const [temp, setTemp] = useState<{ email: string; password: string | null } | null>(null);
+  const form = useForm({ initialValues: { fullName: '', email: '', role: 'property_officer' as Role } });
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['staff'] }); void qc.invalidateQueries({ queryKey: ['account'] }); };
+
+  const add = useMutation({
+    mutationFn: (v: typeof form.values) => api.post<{ temporaryPassword: string | null }>('/api/t/staff', v),
+    onSuccess: (r) => { setTemp({ email: form.values.email, password: r.temporaryPassword }); form.reset(); setOpen(false); refresh(); },
+  });
+  const update = useMutation({
+    mutationFn: ({ id, ...body }: { id: string; role?: Role; status?: string }) => api.patch(`/api/t/staff/${id}`, body),
+    onSuccess: () => { notify.ok(t('common.saved')); refresh(); },
+    onError: notify.error,
+  });
+  const reset = useMutation({
+    mutationFn: (s: StaffRow) => api.post<{ temporaryPassword: string }>(`/api/t/staff/${s.id}/reset-access`).then((r) => ({ email: s.email, password: r.temporaryPassword })),
+    onSuccess: (r) => setTemp(r),
+    onError: notify.error,
+  });
+
+  return (
+    <Stack>
+      <Group justify="space-between">
+        <div>
+          <Title order={2}>{t('nav.staff')}</Title>
+          {account.data && <Text size="sm" c="dimmed">{t('tenant.staffLimitInfo', { count: account.data.staffCount, limit: account.data.staffLimit })}</Text>}
+        </div>
+        <Button onClick={() => setOpen(true)}>{t('tenant.addStaff')}</Button>
+      </Group>
+      {q.isLoading ? <PageLoader /> : <ErrorAlert error={q.error} />}
+      {q.data && (
+        <Table.ScrollContainer minWidth={700}>
+          <Table striped>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t('common.name')}</Table.Th><Table.Th>{t('common.role')}</Table.Th><Table.Th>{t('common.status')}</Table.Th>
+                <Table.Th>{t('operator.lastLogin')}</Table.Th><Table.Th />
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {q.data.map((s) => (
+                <Table.Tr key={s.id}>
+                  <Table.Td><Text size="sm">{s.full_name}</Text><Text size="xs" c="dimmed">{s.email}</Text></Table.Td>
+                  <Table.Td>
+                    <Select size="xs" w={200} allowDeselect={false} value={s.role}
+                      data={STAFF_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`) }))}
+                      onChange={(v) => v && v !== s.role && update.mutate({ id: s.id, role: v as Role })} />
+                  </Table.Td>
+                  <Table.Td><StatusBadge status={s.status} /></Table.Td>
+                  <Table.Td>{formatDate(s.last_login_at)}</Table.Td>
+                  <Table.Td ta="right">
+                    <Menu position="bottom-end">
+                      <Menu.Target><Button size="xs" variant="default">{t('common.actions')}</Button></Menu.Target>
+                      <Menu.Dropdown>
+                        {s.status === 'active'
+                          ? <Menu.Item color="orange" onClick={() => update.mutate({ id: s.id, status: 'disabled' })}>{t('tenant.disable')}</Menu.Item>
+                          : <Menu.Item onClick={() => update.mutate({ id: s.id, status: 'active' })}>{t('tenant.enable')}</Menu.Item>}
+                        <Menu.Item onClick={() => { if (confirm(`${t('operator.resetAccess')}: ${s.email}?`)) reset.mutate(s); }}>{t('operator.resetAccess')}</Menu.Item>
+                      </Menu.Dropdown>
+                    </Menu>
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+      <Modal opened={open} onClose={() => setOpen(false)} title={t('tenant.addStaff')}>
+        <form onSubmit={form.onSubmit((v) => add.mutate(v))}>
+          <Stack>
+            <ErrorAlert error={add.error} />
+            <TextInput label={t('common.name')} required {...form.getInputProps('fullName')} />
+            <TextInput label={t('common.email')} type="email" required {...form.getInputProps('email')} />
+            <Select label={t('common.role')} allowDeselect={false} data={STAFF_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`) }))} {...form.getInputProps('role')} />
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+              <Button type="submit" loading={add.isPending}>{t('common.create')}</Button>
+            </Group>
+          </Stack>
+        </form>
+      </Modal>
+      <TempPasswordModal value={temp} onClose={() => setTemp(null)} />
+    </Stack>
+  );
+}
+
+export function AuditPage() {
+  const { t } = useTranslation();
+  const q = useQuery({ queryKey: ['audit'], queryFn: () => api.get<AuditRow[]>('/api/t/audit') });
+  return (
+    <Stack>
+      <Title order={2}>{t('nav.audit')}</Title>
+      {q.isLoading ? <PageLoader /> : <ErrorAlert error={q.error} />}
+      {q.data && <AuditTable rows={q.data} />}
+    </Stack>
+  );
+}
+
+export function SettingsPage() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const notify = useNotify();
+  const account = useAccount();
+  const form = useForm({ initialValues: { name: '', brn: '', vatNumber: '', email: '', phone: '', address: '' } });
+  useEffect(() => {
+    const a = account.data;
+    if (a) form.setValues({ name: a.name, brn: a.brn ?? '', vatNumber: a.vatNumber ?? '', email: a.email ?? '', phone: a.phone ?? '', address: a.address ?? '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account.data]);
+  const save = useMutation({
+    mutationFn: (v: typeof form.values) => api.patch('/api/t/account', v),
+    onSuccess: () => { notify.ok(t('common.saved')); void qc.invalidateQueries({ queryKey: ['account'] }); void qc.invalidateQueries({ queryKey: ['me'] }); },
+    onError: notify.error,
+  });
+  if (account.isLoading) return <PageLoader />;
+  return (
+    <Card withBorder maw={640}>
+      <Title order={3} mb="md">{t('nav.settings')}</Title>
+      <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
+        <Stack>
+          <TextInput label={t('operator.company')} required {...form.getInputProps('name')} />
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <TextInput label={t('operator.brn')} {...form.getInputProps('brn')} />
+            <TextInput label={t('operator.vat')} {...form.getInputProps('vatNumber')} />
+            <TextInput label={t('common.email')} {...form.getInputProps('email')} />
+            <TextInput label={t('common.phone')} {...form.getInputProps('phone')} />
+          </SimpleGrid>
+          <TextInput label={t('common.address')} {...form.getInputProps('address')} />
+          <Group justify="flex-end"><Button type="submit" loading={save.isPending}>{t('common.save')}</Button></Group>
+        </Stack>
+      </form>
+    </Card>
+  );
+}

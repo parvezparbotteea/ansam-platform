@@ -1,0 +1,26 @@
+{
+  "name": "ansam-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Property management (syndic) SaaS for Mauritius - Digital Breez Ltd",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @ansam/web && npm run build -w @ansam/api",
+    "start": "npm run start -w @ansam/api",
+    "dev:api": "npm run dev -w @ansam/api",
+    "dev:web": "npm run dev -w @ansam/web",
+    "test": "npm run test -w @ansam/domain && npm run test -w @ansam/api",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
