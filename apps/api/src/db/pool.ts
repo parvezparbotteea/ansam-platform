@@ -5,6 +5,8 @@ import type { DB } from './types.js';
 
 // bigint/count come back as strings by default; parse int8 as number (counts are small).
 pg.types.setTypeParser(20, (v) => Number(v));
+// DATE columns stay plain 'YYYY-MM-DD' strings (no time-zone shifts).
+pg.types.setTypeParser(1082, (v) => v);
 
 export type Db = Kysely<DB>;
 export type Tx = Transaction<DB>;

@@ -325,7 +325,7 @@ export async function propertyRoutes(app: FastifyInstance) {
         const children = await trx.selectFrom('units').select('id').where('attached_to_unit_id', '=', uid).executeTakeFirst();
         if (children) throw new HttpError(400, 'unit_has_attached_units');
       }
-      await trx.updateTable('units').set({
+      const changes = {
         ...(body.ref ? { ref: body.ref } : {}),
         ...(body.unitType ? { unit_type: body.unitType } : {}),
         ...(body.buildingId !== undefined ? { building_id: body.buildingId } : {}),
@@ -335,7 +335,8 @@ export async function propertyRoutes(app: FastifyInstance) {
         ...(body.attachedToUnitId !== undefined ? { attached_to_unit_id: body.attachedToUnitId } : {}),
         ...(body.notes !== undefined ? { notes: body.notes || null } : {}),
         ...(body.status ? { status: body.status } : {}),
-      }).where('id', '=', uid).execute();
+      };
+      if (Object.keys(changes).length) await trx.updateTable('units').set(changes).where('id', '=', uid).execute();
       if (body.shares) await saveShares(trx, a.tenantId, pid, uid, body.shares);
       await audit(trx, {
         action: 'unit.updated', tenantId: a.tenantId, userId: a.user.id, entityType: 'unit', entityId: uid, ip: clientIp(req),

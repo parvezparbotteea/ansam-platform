@@ -212,6 +212,93 @@ export interface EmailOutboxTable {
   sent_at: Date | null;
 }
 
+export type ScheduleType = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly';
+type DateCol = ColumnType<string, string, string>;
+
+export interface BudgetsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  label: string;
+  year_start: DateCol;
+  schedule: Generated<ScheduleType>;
+  reserve_cents: Generated<number>;
+  status: Generated<'draft' | 'approved' | 'closed'>;
+  approved_at: ColumnType<string | null, string | null | undefined, string | null>;
+  approval_note: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface BudgetLinesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  budget_id: string;
+  heading: string;
+  key_id: string;
+  amount_cents: number;
+  position: Generated<number>;
+}
+
+export interface CallsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  budget_id: string | null;
+  period_index: number | null;
+  number: number;
+  title: string;
+  period_start: ColumnType<string | null, string | null | undefined, string | null>;
+  period_end: ColumnType<string | null, string | null | undefined, string | null>;
+  due_date: DateCol;
+  status: Generated<'draft' | 'issued' | 'cancelled'>;
+  total_cents: Generated<number>;
+  issued_at: Date | null;
+  issued_by: string | null;
+  cancelled_at: Date | null;
+  cancel_reason: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+}
+
+export interface CallNoticesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  call_id: string;
+  unit_id: string;
+  amount_cents: number;
+  payment_reference: string;
+  resident_id: string | null;
+  resident_name: string | null;
+  emailed_at: Date | null;
+}
+
+export interface CallLinesTable {
+  tenant_id: string;
+  notice_id: string;
+  unit_id: string;
+  key_id: string;
+  component: 'operating' | 'reserve';
+  amount_cents: number;
+}
+
+export interface LedgerEntriesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string;
+  entry_date: DateCol;
+  kind: 'opening' | 'call' | 'payment' | 'reversal' | 'adjustment';
+  component: 'operating' | 'reserve' | null;
+  description: string;
+  amount_cents: number;
+  notice_id: string | null;
+  reverses_entry_id: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+}
+
 export interface MembershipPropertiesTable {
   tenant_id: string;
   membership_id: string;
@@ -260,6 +347,12 @@ export interface DB {
   document_blobs: DocumentBlobsTable;
   announcements: AnnouncementsTable;
   email_outbox: EmailOutboxTable;
+  budgets: BudgetsTable;
+  budget_lines: BudgetLinesTable;
+  calls: CallsTable;
+  call_notices: CallNoticesTable;
+  call_lines: CallLinesTable;
+  ledger_entries: LedgerEntriesTable;
   membership_properties: MembershipPropertiesTable;
   sessions: SessionsTable;
   audit_events: AuditEventsTable;

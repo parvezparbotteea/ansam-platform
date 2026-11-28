@@ -7,8 +7,8 @@ import { Client, getApp, newTenant } from './helpers.js';
 type T = Awaited<ReturnType<typeof newTenant>>;
 let x: T;
 let y: T;
-const P: Record<string, string> = {};
-const U: Record<string, string> = {};
+const P = {} as { P1: string; P2: string };
+const U = {} as { A1: string; A2: string; B1: string };
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF').toString('base64');
 
 async function residentsOf(propertyId: string) {

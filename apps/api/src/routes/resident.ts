@@ -2,7 +2,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Tx } from '../db/pool.js';
 import { HttpError, parse, requireReady, tenantTx } from '../http.js';
+import { noticePdf, statement } from '../finance/service.js';
 import { sendDocument } from './documents.js';
+import { sendPdf } from './finance.js';
 
 /**
  * Residents' portal (/api/r). A resident only ever sees the units linked to their own login
@@ -74,6 +76,42 @@ export async function residentPortalRoutes(app: FastifyInstance) {
         .where('visibility', '=', 'residents').where('status', '=', 'active').executeTakeFirst();
       if (!d) throw new HttpError(404, 'not_found');
       return sendDocument(trx, reply, did);
+    });
+  });
+
+  // account statement per unit, open notices (APP-02, APP-05)
+  app.get('/api/r/account', async (req) => {
+    const a = requireResident(req);
+    return tenantTx(a, async (trx) => {
+      const units = await myUnits(trx, a.user.id);
+      const out = [];
+      for (const u of units) {
+        const entries = await statement(trx, u.unit_id);
+        const notices = await trx.selectFrom('call_notices as n').innerJoin('calls as c', 'c.id', 'n.call_id')
+          .select(['n.id', 'n.amount_cents', 'n.payment_reference', 'c.title', 'c.due_date', 'c.number'])
+          .where('n.unit_id', '=', u.unit_id).where('c.status', '=', 'issued').orderBy('c.number', 'desc').limit(24).execute();
+        const property = await trx.selectFrom('properties').select(['bank_name', 'bank_account_name', 'bank_account_number', 'juice_number'])
+          .where('id', '=', u.property_id).executeTakeFirstOrThrow();
+        out.push({
+          unitId: u.unit_id, ref: u.ref, propertyName: u.property_name,
+          balanceCents: entries.length ? entries[entries.length - 1]!.balance_cents : 0,
+          entries: entries.reverse(), notices, payTo: property,
+        });
+      }
+      return out;
+    });
+  });
+
+  app.get('/api/r/notices/:nid/pdf', async (req, reply) => {
+    const a = requireResident(req);
+    const { nid } = parse(z.object({ nid: z.string().uuid() }), req.params);
+    return tenantTx(a, async (trx) => {
+      const unitIds = (await myUnits(trx, a.user.id)).map((u) => u.unit_id);
+      const n = await trx.selectFrom('call_notices as n').innerJoin('calls as c', 'c.id', 'n.call_id')
+        .select(['n.id', 'n.payment_reference']).where('n.id', '=', nid).where('n.unit_id', 'in', unitIds).where('c.status', '=', 'issued').executeTakeFirst();
+      if (!n) throw new HttpError(404, 'not_found');
+      const lang = (await trx.selectFrom('users').select('locale').where('id', '=', a.user.id).executeTakeFirstOrThrow()).locale;
+      return sendPdf(reply, await noticePdf(trx, nid, lang), `${n.payment_reference}.pdf`);
     });
   });
 

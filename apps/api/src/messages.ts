@@ -34,6 +34,64 @@ export function invitationEmail(lang: Lang, p: { name: string; managerName: stri
   };
 }
 
+export function formatRs(cents: number) {
+  const neg = cents < 0;
+  const abs = Math.abs(cents);
+  return `${neg ? '-' : ''}Rs ${Math.floor(abs / 100).toLocaleString('en-US')}.${String(abs % 100).padStart(2, '0')}`;
+}
+
+export function formatDateFr(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+export interface PayTo { bankName: string | null; accountName: string | null; accountNumber: string | null; juiceNumber: string | null }
+
+function payLines(lang: Lang, reference: string, pay: PayTo): string[] {
+  const fr = lang === 'fr';
+  const lines = [fr ? `Référence de paiement à indiquer : ${reference}` : `Payment reference to quote: ${reference}`];
+  if (pay.accountNumber) lines.push(`${fr ? 'Virement' : 'Bank transfer'}: ${[pay.bankName, pay.accountName, pay.accountNumber].filter(Boolean).join(' · ')}`);
+  if (pay.juiceNumber) lines.push(`Juice: ${pay.juiceNumber}`);
+  return lines;
+}
+
+export function callEmail(lang: Lang, p: {
+  name: string; propertyName: string; title: string; unitRef: string; amount: number; balance: number; due: string; reference: string; pay: PayTo; url: string;
+}) {
+  if (lang === 'fr') {
+    return {
+      subject: `${p.propertyName} : appel de fonds ${p.title} — lot ${p.unitRef}`,
+      ...layout({
+        heading: `Appel de fonds ${p.title}`,
+        paragraphs: [
+          `Bonjour ${p.name},`,
+          `Le syndic de ${p.propertyName} émet l’appel de fonds ${p.title} pour votre lot ${p.unitRef} : ${formatRs(p.amount)}, à régler au plus tard le ${formatDateFr(p.due)}.`,
+          `Solde total de votre compte après cet appel : ${formatRs(p.balance)}.`,
+          ...payLines('fr', p.reference, p.pay),
+          'L’avis détaillé (PDF) et votre relevé de compte sont disponibles dans l’espace résidents.',
+        ],
+        button: { label: 'Voir mon compte', url: p.url },
+        footer: `Paiement à effectuer directement sur le compte de la copropriété ${p.propertyName}.`,
+      }),
+    };
+  }
+  return {
+    subject: `${p.propertyName}: call for funds ${p.title} — unit ${p.unitRef}`,
+    ...layout({
+      heading: `Call for funds ${p.title}`,
+      paragraphs: [
+        `Hello ${p.name},`,
+        `The managing agent of ${p.propertyName} issues the call for funds ${p.title} for your unit ${p.unitRef}: ${formatRs(p.amount)}, due by ${formatDateFr(p.due)}.`,
+        `Total balance of your account after this call: ${formatRs(p.balance)}.`,
+        ...payLines('en', p.reference, p.pay),
+        'The detailed notice (PDF) and your account statement are available in the residents\' portal.',
+      ],
+      button: { label: 'View my account', url: p.url },
+      footer: `Payment is made directly to the bank account of ${p.propertyName}.`,
+    }),
+  };
+}
+
 export function announcementEmail(lang: Lang, p: { name: string; propertyName: string; title: string; body: string; url: string }) {
   if (lang === 'fr') {
     return {

@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { api, ApiError, formatDate, type Me } from '../api';
+import { api, ApiError, formatDate, formatRs, type Me } from '../api';
 import { setLanguage } from '../i18n';
 import { ErrorAlert, PageLoader, useNotify } from '../ui';
 import { formatSize } from './property-people';
@@ -143,6 +143,7 @@ export function ResidentApp({ me }: { me: Me }) {
           <Tabs value={tab} onChange={(v) => navigate(v === 'home' ? '/r' : `/r/${v}`)}>
             <Tabs.List grow>
               <Tabs.Tab value="home">{t('portal.home')}</Tabs.Tab>
+              <Tabs.Tab value="account">{t('portal.account')}</Tabs.Tab>
               <Tabs.Tab value="documents">{t('portal.documents')}</Tabs.Tab>
               <Tabs.Tab value="news">{t('portal.news')}</Tabs.Tab>
               <Tabs.Tab value="profile">{t('portal.profile')}</Tabs.Tab>
@@ -150,6 +151,7 @@ export function ResidentApp({ me }: { me: Me }) {
           </Tabs>
           <Routes>
             <Route index element={<PortalHome me={me} />} />
+            <Route path="account" element={<PortalAccount />} />
             <Route path="documents" element={<PortalDocuments />} />
             <Route path="news" element={<PortalNews />} />
             <Route path="profile" element={<PortalProfile />} />
@@ -209,6 +211,79 @@ function PortalHome({ me }: { me: Me }) {
         {manager.phone && <Anchor size="sm" href={`tel:${manager.phone}`}>{manager.phone}</Anchor>}
         {manager.email && <Anchor size="sm" display="block" href={`mailto:${manager.email}`}>{manager.email}</Anchor>}
       </Card>
+    </Stack>
+  );
+}
+
+interface AccountData {
+  unitId: string; ref: string; propertyName: string; balanceCents: number;
+  entries: { id: string; entry_date: string; kind: string; component: string | null; description: string; amount_cents: number; balance_cents: number; payment_reference: string | null; notice_id: string | null }[];
+  notices: { id: string; amount_cents: number; payment_reference: string; title: string; due_date: string; number: number }[];
+  payTo: { bank_name: string | null; bank_account_name: string | null; bank_account_number: string | null; juice_number: string | null };
+}
+
+function PortalAccount() {
+  const { t } = useTranslation();
+  const q = useQuery({ queryKey: ['r-account'], queryFn: () => api.get<AccountData[]>('/api/r/account') });
+  if (q.isLoading) return <PageLoader />;
+  return (
+    <Stack>
+      <ErrorAlert error={q.error} />
+      {(q.data ?? []).map((a) => {
+        const latest = a.notices[0];
+        return (
+          <Stack key={a.unitId}>
+            <Card withBorder>
+              <Text size="sm" c="dimmed">{a.propertyName} · {t('property.unit')} {a.ref}</Text>
+              <Text size="xs" tt="uppercase" c="dimmed" mt="xs">{t('portal.balance')}</Text>
+              <Text size="xl" fw={700} c={a.balanceCents > 0 ? 'orange.8' : 'teal.8'}>{formatRs(a.balanceCents)}</Text>
+              <Text size="xs" c="dimmed">{a.balanceCents > 0 ? t('portal.toPay') : a.balanceCents < 0 ? t('portal.inCredit') : t('portal.upToDate')}</Text>
+            </Card>
+            {latest && a.balanceCents > 0 && (
+              <Card withBorder style={{ borderColor: 'var(--mantine-color-teal-6)' }}>
+                <Text fw={600} mb={4}>{t('portal.howToPay')}</Text>
+                <Text size="sm">{t('portal.quoteReference')}</Text>
+                <Text size="lg" fw={700} ff="monospace">{latest.payment_reference}</Text>
+                {a.payTo.bank_account_number && <Text size="sm" mt={4}>{t('portal.bankTransfer')}: {[a.payTo.bank_name, a.payTo.bank_account_name, a.payTo.bank_account_number].filter(Boolean).join(' · ')}</Text>}
+                {a.payTo.juice_number && <Text size="sm">Juice: {a.payTo.juice_number}</Text>}
+                <Text size="xs" c="dimmed" mt={4}>{t('portal.paySoon')}</Text>
+              </Card>
+            )}
+            <Card withBorder>
+              <Text fw={600} mb="xs">{t('portal.notices')}</Text>
+              {a.notices.length === 0 && <Text size="sm" c="dimmed">{t('common.none')}</Text>}
+              {a.notices.map((n) => (
+                <Group key={n.id} justify="space-between" mb={6} wrap="nowrap">
+                  <div>
+                    <Text size="sm" fw={500}>{n.title}</Text>
+                    <Text size="xs" c="dimmed">{t('finance.dueDate')} {formatDate(n.due_date).slice(0, 10)} · {n.payment_reference}</Text>
+                  </div>
+                  <Group gap="xs" wrap="nowrap">
+                    <Text size="sm" fw={500}>{formatRs(n.amount_cents)}</Text>
+                    <Anchor size="sm" href={`/api/r/notices/${n.id}/pdf`} target="_blank">PDF</Anchor>
+                  </Group>
+                </Group>
+              ))}
+            </Card>
+            <Card withBorder>
+              <Text fw={600} mb="xs">{t('accounts.statement')}</Text>
+              {a.entries.length === 0 && <Text size="sm" c="dimmed">{t('accounts.noEntries')}</Text>}
+              {a.entries.map((e) => (
+                <Group key={e.id} justify="space-between" mb={6} wrap="nowrap" align="flex-start">
+                  <div>
+                    <Text size="sm">{e.description}</Text>
+                    <Text size="xs" c="dimmed">{formatDate(e.entry_date).slice(0, 10)}</Text>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <Text size="sm" c={e.amount_cents < 0 ? 'teal' : undefined}>{e.amount_cents < 0 ? '−' : ''}{formatRs(Math.abs(e.amount_cents))}</Text>
+                    <Text size="xs" c="dimmed">{t('accounts.balance')} {formatRs(e.balance_cents)}</Text>
+                  </div>
+                </Group>
+              ))}
+            </Card>
+          </Stack>
+        );
+      })}
     </Stack>
   );
 }

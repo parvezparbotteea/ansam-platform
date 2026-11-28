@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { api, type Me } from '../api';
 import { ErrorAlert, PageLoader, StatusBadge, useNotify } from '../ui';
+import { AccountsTab, FinanceTab } from './finance';
 import { AnnouncementsTab, DocumentsTab, ResidentsTab } from './property-people';
 
 export const UNIT_TYPES = ['apartment', 'villa', 'shop', 'office', 'parking', 'storage', 'plot', 'other'] as const;
@@ -33,6 +34,7 @@ export function PropertyDetailPage({ me }: { me: Me }) {
   const { id } = useParams();
   const { t } = useTranslation();
   const canEdit = me.role === 'manager_admin' || me.role === 'property_officer';
+  const canFinance = canEdit || me.role === 'accountant';
   const q = useQuery({ queryKey: ['property', id], queryFn: () => api.get<PropertyDetail>(`/api/t/properties/${id}`) });
   const [tab, setTab] = useState<string | null>('overview');
 
@@ -68,11 +70,15 @@ export function PropertyDetailPage({ me }: { me: Me }) {
           <Tabs.Tab value="units">{t('property.tabUnits')}</Tabs.Tab>
           <Tabs.Tab value="buildings">{t('property.tabBuildings')}</Tabs.Tab>
           <Tabs.Tab value="keys">{t('property.tabKeys')}</Tabs.Tab>
+          <Tabs.Tab value="finance">{t('property.tabFinance')}</Tabs.Tab>
+          <Tabs.Tab value="accounts">{t('property.tabAccounts')}</Tabs.Tab>
           <Tabs.Tab value="residents">{t('property.tabResidents')}</Tabs.Tab>
           <Tabs.Tab value="documents">{t('property.tabDocuments')}</Tabs.Tab>
           <Tabs.Tab value="announcements">{t('property.tabAnnouncements')}</Tabs.Tab>
           {canEdit && <Tabs.Tab value="import">{t('property.tabImport')}</Tabs.Tab>}
         </Tabs.List>
+        <Tabs.Panel value="finance" pt="md">{tab === 'finance' && <FinanceTab propertyId={property.id} keys={keys} canEdit={canFinance} yearStartMonth={property.yearStartMonth} />}</Tabs.Panel>
+        <Tabs.Panel value="accounts" pt="md">{tab === 'accounts' && <AccountsTab propertyId={property.id} canEdit={me.role === 'manager_admin' || me.role === 'accountant'} />}</Tabs.Panel>
         <Tabs.Panel value="residents" pt="md">{tab === 'residents' && <ResidentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="documents" pt="md">{tab === 'documents' && <DocumentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="announcements" pt="md">{tab === 'announcements' && <AnnouncementsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>

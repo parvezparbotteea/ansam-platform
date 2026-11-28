@@ -61,6 +61,7 @@ export async function migrate(ownerUrl: string, appPassword: string, log: (m: st
     await client.query(`GRANT USAGE ON SCHEMA public TO ansam_app`);
     await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ansam_app`);
     await client.query(`REVOKE UPDATE, DELETE ON audit_events FROM ansam_app`);
+    await client.query(`DO $$ BEGIN IF to_regclass('ledger_entries') IS NOT NULL THEN REVOKE UPDATE, DELETE ON ledger_entries FROM ansam_app; END IF; END $$`);
     await client.query(`REVOKE ALL ON schema_migrations FROM ansam_app`);
     await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ansam_app`);
     await client.query(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO ansam_app`);
