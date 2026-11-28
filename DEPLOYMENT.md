@@ -20,6 +20,9 @@ One Railway project, two environments (`staging`, `production`), each with:
 | `SUPERADMIN_EMAIL` | Digital Breez super admin email |
 | `SUPERADMIN_PASSWORD` | temporary password (must be changed at first sign-in) |
 | `APP_NAME` | `Ansam` (or the final product name) |
+| `BREVO_API_KEY` | Brevo API key (Settings → SMTP & API → API keys). Railway blocks SMTP, so email goes through Brevo's HTTP API. Without it, emails are logged and marked "not sent". |
+| `EMAIL_FROM` | Sender address verified in Brevo, e.g. `no-reply@digibreez.com` |
+| `EMAIL_FROM_NAME` | Sender name shown to residents (default: `APP_NAME`) |
 
 The first start applies the migrations, creates the role `ansam_app` and the super admin.
 

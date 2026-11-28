@@ -10,7 +10,11 @@ import { config } from './config.js';
 import { HttpError, loadAuth } from './http.js';
 import { authRoutes } from './routes/auth.js';
 import { operatorRoutes } from './routes/operator.js';
+import { documentRoutes } from './routes/documents.js';
 import { propertyRoutes } from './routes/properties.js';
+import { publicRoutes } from './routes/public.js';
+import { residentPortalRoutes } from './routes/resident.js';
+import { residentRoutes } from './routes/residents.js';
 import { tenantRoutes } from './routes/tenant.js';
 
 function webDist(): string | null {
@@ -71,6 +75,10 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
   await app.register(operatorRoutes);
   await app.register(tenantRoutes);
   await app.register(propertyRoutes);
+  await app.register(residentRoutes);
+  await app.register(documentRoutes);
+  await app.register(publicRoutes);
+  await app.register(residentPortalRoutes);
 
   // Single-page web app (built by apps/web) served from the same origin.
   const dist = webDist();

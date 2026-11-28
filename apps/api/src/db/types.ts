@@ -131,6 +131,87 @@ export interface UnitSharesTable {
   shares: number;
 }
 
+export interface UnitResidentsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  relation: Generated<'owner' | 'tenant'>;
+  owner_kind: Generated<'individual' | 'company'>;
+  country: string | null;
+  language: Generated<'en' | 'fr'>;
+  postal_address: string | null;
+  user_id: string | null;
+  status: Generated<'active' | 'former'>;
+  invite_token_hash: string | null;
+  invite_sent_at: Date | null;
+  invite_expires_at: Date | null;
+  registered_at: Date | null;
+  ended_at: Date | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export type DocumentCategory = 'reglement' | 'minutes' | 'budget' | 'accounts' | 'insurance' | 'contract' | 'notice' | 'plan' | 'other';
+
+export interface DocumentsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  category: Generated<DocumentCategory>;
+  title: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  visibility: Generated<'staff' | 'residents'>;
+  status: Generated<'active' | 'archived'>;
+  uploaded_by: string | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface DocumentBlobsTable {
+  document_id: string;
+  tenant_id: string;
+  content: Buffer;
+}
+
+export interface AnnouncementsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  title: string;
+  body: string;
+  send_email: Generated<boolean>;
+  emailed_count: Generated<number>;
+  status: Generated<'published' | 'archived'>;
+  created_by: string | null;
+  published_at: GenTimestamp;
+  created_at: GenTimestamp;
+}
+
+export interface EmailOutboxTable {
+  id: Generated<string>;
+  tenant_id: string | null;
+  to_email: string;
+  subject: string;
+  html_body: string;
+  text_body: string;
+  kind: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  status: Generated<'pending' | 'sending' | 'sent' | 'failed' | 'skipped'>;
+  attempts: Generated<number>;
+  last_error: string | null;
+  provider_message_id: string | null;
+  created_at: GenTimestamp;
+  sent_at: Date | null;
+}
+
 export interface MembershipPropertiesTable {
   tenant_id: string;
   membership_id: string;
@@ -174,6 +255,11 @@ export interface DB {
   units: UnitsTable;
   apportionment_keys: ApportionmentKeysTable;
   unit_shares: UnitSharesTable;
+  unit_residents: UnitResidentsTable;
+  documents: DocumentsTable;
+  document_blobs: DocumentBlobsTable;
+  announcements: AnnouncementsTable;
+  email_outbox: EmailOutboxTable;
   membership_properties: MembershipPropertiesTable;
   sessions: SessionsTable;
   audit_events: AuditEventsTable;

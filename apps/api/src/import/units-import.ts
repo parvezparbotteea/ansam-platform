@@ -31,6 +31,11 @@ const UNIT_COLUMNS: Record<string, string[]> = {
   area: ['area m2', 'area', 'surface', 'surface m2', 'superficie'],
   built: ['built (y/n)', 'built', 'bâti', 'bati', 'construit'],
   attached: ['attached to', 'rattaché à', 'rattache a', 'annexe de'],
+  residentName: ['resident', 'resident name', 'owner', 'owner name', 'propriétaire', 'proprietaire', 'nom du résident', 'résident'],
+  residentEmail: ['email', 'e-mail', 'resident email', 'owner email'],
+  residentPhone: ['phone', 'téléphone', 'telephone', 'mobile'],
+  language: ['language', 'langue'],
+  relation: ['relation', 'owner/tenant', 'propriétaire/locataire'],
 };
 
 function cellText(v: ExcelJS.CellValue): string {
@@ -59,6 +64,7 @@ const KEY_RE = /^[A-Z0-9-]{1,12}$/;
 interface PlannedUnit {
   row: number; ref: string; building: string | null; type: UnitType; floor: string | null; area: number | null;
   built: boolean; attachedTo: string | null; shares: Record<string, number>; existingId: string | null;
+  resident: { fullName: string; email: string | null; phone: string | null; language: 'en' | 'fr' | null; relation: 'owner' | 'tenant' | null } | null;
 }
 interface PlannedKey { code: string; name: string; declaredTotal: number; existingId: string | null }
 
@@ -70,7 +76,7 @@ export interface ImportPlan {
   report: {
     errors: Issue[];
     warnings: Issue[];
-    summary: { unitsCreated: number; unitsUpdated: number; buildingsCreated: number; keysCreated: number; keysUpdated: number; sharesSet: number };
+    summary: { unitsCreated: number; unitsUpdated: number; buildingsCreated: number; keysCreated: number; keysUpdated: number; sharesSet: number; residents: number };
     keyTotals: { code: string; declaredTotal: number; allocated: number; balanced: boolean }[];
   };
 }
@@ -187,9 +193,24 @@ export async function planImport(trx: Tx, propertyId: string, buffer: Buffer): P
           else shares[k.code] = n;
         }
         const building = get('building') || null;
+        // optional resident (owner or tenant) of the unit
+        let resident: PlannedUnit['resident'] = null;
+        const rName = get('residentName');
+        const rEmail = get('residentEmail').toLowerCase();
+        const rLang = get('language').toLowerCase();
+        const rRel = get('relation').toLowerCase();
+        if (rName || rEmail) {
+          if (!rName) err({ ...at, column: 'Resident', code: 'missing_resident_name', message: `Unit ${ref}: resident email given without a name` });
+          if (rEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rEmail)) err({ ...at, column: 'Email', code: 'invalid_email', message: `"${rEmail}" is not a valid email address` });
+          const language = !rLang ? null : rLang.startsWith('fr') ? 'fr' : rLang.startsWith('en') || rLang.startsWith('an') ? 'en' : undefined;
+          if (language === undefined) err({ ...at, column: 'Language', code: 'invalid_language', message: `Language must be EN or FR, not "${get('language')}"` });
+          const relation = !rRel ? null : ['owner', 'propriétaire', 'proprietaire', 'o', 'p'].includes(rRel) ? 'owner' : ['tenant', 'locataire', 't', 'l'].includes(rRel) ? 'tenant' : undefined;
+          if (relation === undefined) err({ ...at, column: 'Relation', code: 'invalid_relation', message: `Relation must be owner or tenant, not "${get('relation')}"` });
+          resident = { fullName: rName, email: rEmail || null, phone: get('residentPhone') || null, language: language ?? null, relation: relation ?? null };
+        }
         units.push({
           row: r, ref, building, type: type ?? 'other', floor: get('floor') || null, area, built,
-          attachedTo: get('attached') || null, shares, existingId: unitByRef.get(lower)?.id ?? null,
+          attachedTo: get('attached') || null, shares, existingId: unitByRef.get(lower)?.id ?? null, resident,
         });
       });
     }
@@ -261,6 +282,7 @@ export async function planImport(trx: Tx, propertyId: string, buffer: Buffer): P
         keysCreated: keys.filter((k) => !k.existingId).length,
         keysUpdated: keys.filter((k) => k.existingId).length,
         sharesSet,
+        residents: units.filter((u) => u.resident).length,
       },
     },
   };
@@ -310,6 +332,22 @@ export async function applyImport(trx: Tx, tenantId: string, propertyId: string,
       await trx.insertInto('unit_shares').values({ tenant_id: tenantId, key_id: keyId, unit_id: unitId, shares })
         .onConflict((oc) => oc.columns(['key_id', 'unit_id']).doUpdateSet({ shares })).execute();
     }
+    if (u.resident) {
+      const res = u.resident;
+      const current = await trx.selectFrom('unit_residents').select(['id', 'user_id', 'email']).where('unit_id', '=', unitId).where('status', '=', 'active').executeTakeFirst();
+      const values = {
+        full_name: res.fullName, phone: res.phone,
+        ...(res.language ? { language: res.language } : {}), ...(res.relation ? { relation: res.relation } : {}),
+      };
+      if (!current) {
+        await trx.insertInto('unit_residents').values({ tenant_id: tenantId, property_id: propertyId, unit_id: unitId, email: res.email, ...values }).execute();
+      } else {
+        // the email of a resident who already registered is never changed by an import
+        const emailChange = !current.user_id && (res.email ?? '') !== (current.email ?? '')
+          ? { email: res.email, invite_token_hash: null, invite_sent_at: null, invite_expires_at: null } : {};
+        await trx.updateTable('unit_residents').set({ ...values, ...emailChange }).where('id', '=', current.id).execute();
+      }
+    }
   }
 }
 
@@ -328,6 +366,7 @@ export async function buildTemplate(): Promise<Buffer> {
     '2. Sheet "Units": one row per unit (lot). Keep the header row. Unit = reference of the lot (e.g. A-101).',
     '   Type: apartment, villa, shop, office, parking, storage, plot, other.  Built: Y or N (unbuilt plot = N).',
     '   Attached to: for a parking or store room belonging to an apartment, the reference of that apartment (not billed separately).',
+    '   Resident / Email / Phone / Language (EN or FR): the owner (or tenant) who will receive the invitation to the residents\' portal (optional).',
     '   One column per key code (GEN, ASC, …): the tantièmes of the unit in that key. Leave empty if the unit does not take part.',
     '3. Upload the file: the platform shows an anomaly report first. Nothing is saved until you confirm.',
     '   Existing units with the same reference are updated; nothing is deleted.',
@@ -348,11 +387,12 @@ export async function buildTemplate(): Promise<Buffer> {
   units.columns = [
     { header: 'Building', width: 14 }, { header: 'Unit', width: 12 }, { header: 'Type', width: 12 }, { header: 'Floor', width: 8 },
     { header: 'Area m2', width: 10 }, { header: 'Built (Y/N)', width: 11 }, { header: 'Attached to', width: 12 },
+    { header: 'Resident', width: 24 }, { header: 'Email', width: 28 }, { header: 'Phone', width: 16 }, { header: 'Language', width: 10 },
     { header: 'GEN', width: 10 }, { header: 'ASC-A', width: 10 },
   ];
-  units.addRow(['A', 'A-101', 'apartment', '1', 85.5, 'Y', '', 6000, 600]);
-  units.addRow(['A', 'A-102', 'apartment', '1', 62, 'Y', '', 3900, 400]);
-  units.addRow(['A', 'P-01', 'parking', '0', 12.5, 'Y', 'A-101', 100, '']);
+  units.addRow(['A', 'A-101', 'apartment', '1', 85.5, 'Y', '', 'Marie Dupont', 'marie.dupont@example.com', '+230 5 123 4567', 'FR', 6000, 600]);
+  units.addRow(['A', 'A-102', 'apartment', '1', 62, 'Y', '', 'John Smith', 'john.smith@example.com', '+44 7700 900123', 'EN', 3900, 400]);
+  units.addRow(['A', 'P-01', 'parking', '0', 12.5, 'Y', 'A-101', '', '', '', '', 100, '']);
   for (const ws of [keys, units]) {
     ws.getRow(1).font = { bold: true };
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9F2EA' } };

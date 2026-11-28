@@ -23,6 +23,10 @@ const schema = z.object({
   SUPERADMIN_EMAIL: z.string().email().optional(),
   SUPERADMIN_PASSWORD: z.string().min(12).optional(),
   APP_NAME: z.string().default('Ansam'),
+  // Email through Brevo's HTTP API (Railway blocks SMTP ports). Without a key, emails are logged, not sent.
+  BREVO_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().email().optional(),
+  EMAIL_FROM_NAME: z.string().optional(),
   SESSION_HOURS: z.coerce.number().default(12),
 });
 

@@ -32,6 +32,9 @@ const en = {
     invalid_attached_unit: 'A unit can only be attached to a main unit of the same property.', unit_has_attached_units: 'Other units are attached to this unit.',
     file_too_large: 'The file is too large (max 5 MB).', admin_sees_all_properties: 'A manager admin always has access to all properties.',
     invalid_building: 'Unknown building.', invalid_key: 'Unknown apportionment key.', not_found: 'Not found.',
+    invitation_not_found: 'This invitation is not valid or was already used.', invitation_expired: 'This invitation has expired.',
+    registered_email_locked: 'This resident is registered: their email cannot be changed here.', file_type_not_allowed: 'This type of file is not allowed.',
+    file_content_mismatch: 'The file content does not match its extension.', empty_file: 'The file is empty.', nothing_selected: 'Nothing selected.', no_units: 'No unit is linked to your access.',
   },
   auth: {
     signIn: 'Sign in', password: 'Password', currentPassword: 'Current password', newPassword: 'New password',
@@ -46,7 +49,7 @@ const en = {
   },
   nav: {
     dashboard: 'Dashboard', properties: 'Properties', staff: 'Staff', audit: 'Audit log', settings: 'Account settings',
-    operator: 'Digital Breez console', customers: 'Property managers', operatorAudit: 'Security log', switchTo: 'Switch account',
+    operator: 'Digital Breez console', customers: 'Property managers', operatorAudit: 'Security log', switchTo: 'Switch account', emails: 'Emails sent',
   },
   roles: {
     manager_admin: 'Manager admin', property_officer: 'Property officer', accountant: 'Accountant',
@@ -70,7 +73,7 @@ const en = {
     field_service: 'Field service (photo proof)',
   },
   tenant: {
-    welcome: 'Welcome, {{name}}', propertiesCount: 'Properties', staffCount: 'Staff', soon: 'Coming in the next sprints: units & tantièmes, resident invitations, calls for funds and payments.',
+    welcome: 'Welcome, {{name}}', propertiesCount: 'Properties', staffCount: 'Staff', soon: 'Coming next: budgets, calls for funds and payments (sprints S3–S4).',
     newProperty: 'New property', code: 'Code', codeHelp: '2–12 letters, digits or dashes, e.g. PALM-PLAZA',
     addStaff: 'Add staff member', staffLimitInfo: '{{count}} of {{limit}} staff logins used',
     disable: 'Disable', enable: 'Enable', when: 'When', who: 'Who', action: 'Action',
@@ -94,6 +97,7 @@ const en = {
     newKey: 'New key', keyCode: 'Code', keyCodeHelp: '1–12 capital letters, digits or dashes, e.g. ASC-A', allocated: 'Allocated',
     declaredTotal: 'Declared total', declaredTotalHelp: 'Total tantièmes stated in the règlement / état descriptif de division (e.g. 1000 or 10000).',
     general: 'General', balanced: 'Balanced', gap: 'Gap {{gap}}', generalTotal: 'Total tantièmes (general key)',
+    tabResidents: 'Residents', tabDocuments: 'Documents', tabAnnouncements: 'Announcements',
   },
   unitTypes: { apartment: 'Apartment', villa: 'Villa', shop: 'Shop', office: 'Office', parking: 'Parking', storage: 'Store room', plot: 'Plot', other: 'Other' },
   import: {
@@ -105,6 +109,44 @@ const en = {
     confirm: 'Confirm the import', done: 'Import completed', sheet: 'Sheet', row: 'Row', column: 'Column', problem: 'Problem',
   },
   staffAccess: { title: 'Property access', all: 'All properties of the account', only: 'Only these properties', allShort: 'All', count: '{{count}} propert(ies)' },
+  residents: {
+    resident: 'Resident', relation: 'Owner / tenant', owner: 'Owner', tenant: 'Tenant', individual: 'Individual', company: 'Company',
+    fullName: 'Full name', country: 'Country of residence', countryHelp: 'For owners living abroad', postalAddress: 'Postal address',
+    emailHelp: 'The invitation to the residents\' portal is sent to this address', emailLocked: 'Registered: the email can no longer be changed here',
+    noResident: 'No resident', add: 'Add the resident', edit: 'Edit the resident', invite: 'Send the invitation', reinvite: 'Re-send the invitation',
+    inviteAll: 'Invite everyone not yet registered', inviteAllConfirm: 'Send an invitation email to every resident who has an email and is not registered yet?',
+    inviteSelected: 'Invite selected ({{count}})', invited: '{{count}} invitation(s) sent',
+    revoke: 'Remove portal access', revokeConfirm: 'Remove this resident\'s access to the portal?',
+    end: 'Unit sold / resident left', endConfirm: '{{name}} is no longer the resident of this unit. Their access is removed and the history kept. Continue?',
+    hideAttached: 'Hide parkings and store rooms attached to a unit',
+    status: { no_email: 'No email', not_invited: 'Not invited', invited: 'Invited', expired: 'Invitation expired', registered: 'Registered' },
+  },
+  documents: {
+    choose: 'Choose a file', maxSize: 'PDF, images, Word, Excel — max 15 MB', title: 'Title', category: 'Category', visibility: 'Visible to',
+    visResidents: 'Residents', visStaff: 'Staff only', upload: 'Upload', uploaded: 'Document uploaded', added: 'Added', size: 'Size',
+    categories: { reglement: 'Règlement', minutes: 'Minutes', budget: 'Budget', accounts: 'Accounts', insurance: 'Insurance', contract: 'Contract', notice: 'Notice', plan: 'Plans', other: 'Other' },
+  },
+  announcements: {
+    new: 'New announcement', title: 'Title', body: 'Message', sendEmail: 'Also send it by email to the residents', publish: 'Publish',
+    published: 'Published — {{count}} email(s) queued', emailedTo: 'emailed to {{count}}', portalOnly: 'portal only',
+    languageNote: 'The message is sent as written. Write it in both languages if your residents need it.',
+  },
+  register: {
+    title: 'Create your access', intro: '{{manager}} invites you to the residents\' portal of {{property}} (unit {{unit}}).',
+    existing: 'You already have an account with this email: enter your existing password to add this unit to it.',
+    phone: 'Mobile phone (optional)', terms: 'I accept the terms of use and the privacy notice', submit: 'Create my access',
+    invalidTitle: 'Invitation not valid', invalid: 'This link is not valid or was already used. Ask your managing agent for a new invitation.',
+    expired: 'This invitation has expired. Ask your managing agent to send you a new one.',
+  },
+  portal: {
+    home: 'Home', documents: 'Documents', news: 'News', profile: 'My details', hello: 'Hello {{name}}',
+    accountSoon: 'Your account statement and online payments will appear here soon.', latestNews: 'Latest news', latestDocuments: 'Latest documents',
+    contact: 'Your managing agent', emailHelp: 'To change your email, contact your managing agent.',
+  },
+  emails: {
+    help: 'Every email sent by the platform for your account (invitations, announcements) and its delivery status.', to: 'To', subject: 'Subject',
+    status: { pending: 'Waiting', sending: 'Sending', sent: 'Sent', failed: 'Failed', skipped: 'Not sent (email not configured)' },
+  },
 };
 
 type Dict = typeof en;
@@ -140,6 +182,9 @@ const fr: Dict = {
     invalid_attached_unit: 'Un lot ne peut être rattaché qu’à un lot principal de la même propriété.', unit_has_attached_units: 'D’autres lots sont rattachés à ce lot.',
     file_too_large: 'Le fichier est trop volumineux (5 Mo max).', admin_sees_all_properties: 'Un administrateur a toujours accès à toutes les propriétés.',
     invalid_building: 'Bâtiment inconnu.', invalid_key: 'Clé de répartition inconnue.', not_found: 'Introuvable.',
+    invitation_not_found: 'Cette invitation n’est pas valide ou a déjà été utilisée.', invitation_expired: 'Cette invitation a expiré.',
+    registered_email_locked: 'Ce résident est inscrit : son e-mail ne peut pas être modifié ici.', file_type_not_allowed: 'Ce type de fichier n’est pas autorisé.',
+    file_content_mismatch: 'Le contenu du fichier ne correspond pas à son extension.', empty_file: 'Le fichier est vide.', nothing_selected: 'Aucune sélection.', no_units: 'Aucun lot n’est lié à votre accès.',
   },
   auth: {
     signIn: 'Se connecter', password: 'Mot de passe', currentPassword: 'Mot de passe actuel', newPassword: 'Nouveau mot de passe',
@@ -154,7 +199,7 @@ const fr: Dict = {
   },
   nav: {
     dashboard: 'Tableau de bord', properties: 'Propriétés', staff: 'Équipe', audit: 'Journal d’audit', settings: 'Paramètres du compte',
-    operator: 'Console Digital Breez', customers: 'Gestionnaires', operatorAudit: 'Journal de sécurité', switchTo: 'Changer de compte',
+    operator: 'Console Digital Breez', customers: 'Gestionnaires', operatorAudit: 'Journal de sécurité', switchTo: 'Changer de compte', emails: 'E-mails envoyés',
   },
   roles: {
     manager_admin: 'Administrateur', property_officer: 'Gestionnaire de propriété', accountant: 'Comptable',
@@ -178,7 +223,7 @@ const fr: Dict = {
     field_service: 'Interventions terrain (photos)',
   },
   tenant: {
-    welcome: 'Bienvenue, {{name}}', propertiesCount: 'Propriétés', staffCount: 'Équipe', soon: 'Prochains sprints : lots et tantièmes, invitations des résidents, appels de fonds et paiements.',
+    welcome: 'Bienvenue, {{name}}', propertiesCount: 'Propriétés', staffCount: 'Équipe', soon: 'À venir : budgets, appels de fonds et paiements (sprints S3–S4).',
     newProperty: 'Nouvelle propriété', code: 'Code', codeHelp: '2 à 12 lettres, chiffres ou tirets, ex. PALM-PLAZA',
     addStaff: 'Ajouter un membre', staffLimitInfo: '{{count}} sur {{limit}} identifiants utilisés',
     disable: 'Désactiver', enable: 'Activer', when: 'Quand', who: 'Qui', action: 'Action',
@@ -202,6 +247,7 @@ const fr: Dict = {
     newKey: 'Nouvelle clé', keyCode: 'Code', keyCodeHelp: '1 à 12 majuscules, chiffres ou tirets, ex. ASC-A', allocated: 'Attribués',
     declaredTotal: 'Total déclaré', declaredTotalHelp: 'Total des tantièmes du règlement / état descriptif de division (ex. 1000 ou 10000).',
     general: 'Générale', balanced: 'Équilibrée', gap: 'Écart {{gap}}', generalTotal: 'Total des tantièmes (clé générale)',
+    tabResidents: 'Résidents', tabDocuments: 'Documents', tabAnnouncements: 'Annonces',
   },
   unitTypes: { apartment: 'Appartement', villa: 'Villa', shop: 'Commerce', office: 'Bureau', parking: 'Parking', storage: 'Cave / débarras', plot: 'Terrain', other: 'Autre' },
   import: {
@@ -213,6 +259,44 @@ const fr: Dict = {
     confirm: 'Confirmer l’import', done: 'Import terminé', sheet: 'Feuille', row: 'Ligne', column: 'Colonne', problem: 'Problème',
   },
   staffAccess: { title: 'Accès aux propriétés', all: 'Toutes les propriétés du compte', only: 'Seulement ces propriétés', allShort: 'Toutes', count: '{{count}} propriété(s)' },
+  residents: {
+    resident: 'Résident', relation: 'Propriétaire / locataire', owner: 'Propriétaire', tenant: 'Locataire', individual: 'Particulier', company: 'Société',
+    fullName: 'Nom complet', country: 'Pays de résidence', countryHelp: 'Pour les propriétaires vivant à l’étranger', postalAddress: 'Adresse postale',
+    emailHelp: 'L’invitation à l’espace résidents est envoyée à cette adresse', emailLocked: 'Inscrit : l’e-mail ne peut plus être modifié ici',
+    noResident: 'Sans résident', add: 'Ajouter le résident', edit: 'Modifier le résident', invite: 'Envoyer l’invitation', reinvite: 'Renvoyer l’invitation',
+    inviteAll: 'Inviter tous les non-inscrits', inviteAllConfirm: 'Envoyer une invitation à chaque résident ayant un e-mail et pas encore inscrit ?',
+    inviteSelected: 'Inviter la sélection ({{count}})', invited: '{{count}} invitation(s) envoyée(s)',
+    revoke: 'Retirer l’accès au portail', revokeConfirm: 'Retirer l’accès de ce résident au portail ?',
+    end: 'Lot vendu / résident parti', endConfirm: '{{name}} n’est plus résident de ce lot. Son accès est retiré et l’historique conservé. Continuer ?',
+    hideAttached: 'Masquer les parkings et caves rattachés à un lot',
+    status: { no_email: 'Sans e-mail', not_invited: 'Non invité', invited: 'Invité', expired: 'Invitation expirée', registered: 'Inscrit' },
+  },
+  documents: {
+    choose: 'Choisir un fichier', maxSize: 'PDF, images, Word, Excel — 15 Mo max', title: 'Titre', category: 'Catégorie', visibility: 'Visible par',
+    visResidents: 'Résidents', visStaff: 'Équipe seulement', upload: 'Téléverser', uploaded: 'Document ajouté', added: 'Ajouté', size: 'Taille',
+    categories: { reglement: 'Règlement', minutes: 'Procès-verbaux', budget: 'Budget', accounts: 'Comptes', insurance: 'Assurance', contract: 'Contrat', notice: 'Avis', plan: 'Plans', other: 'Autre' },
+  },
+  announcements: {
+    new: 'Nouvelle annonce', title: 'Titre', body: 'Message', sendEmail: 'L’envoyer aussi par e-mail aux résidents', publish: 'Publier',
+    published: 'Publiée — {{count}} e-mail(s) en file d’envoi', emailedTo: 'envoyée à {{count}}', portalOnly: 'portail seulement',
+    languageNote: 'Le message est envoyé tel quel. Rédigez-le dans les deux langues si vos résidents en ont besoin.',
+  },
+  register: {
+    title: 'Créez votre accès', intro: '{{manager}} vous invite à l’espace résidents de {{property}} (lot {{unit}}).',
+    existing: 'Vous avez déjà un compte avec cet e-mail : saisissez votre mot de passe actuel pour y ajouter ce lot.',
+    phone: 'Téléphone mobile (facultatif)', terms: 'J’accepte les conditions d’utilisation et la politique de confidentialité', submit: 'Créer mon accès',
+    invalidTitle: 'Invitation non valide', invalid: 'Ce lien n’est pas valide ou a déjà été utilisé. Demandez une nouvelle invitation à votre syndic.',
+    expired: 'Cette invitation a expiré. Demandez à votre syndic de vous en envoyer une nouvelle.',
+  },
+  portal: {
+    home: 'Accueil', documents: 'Documents', news: 'Annonces', profile: 'Mes coordonnées', hello: 'Bonjour {{name}}',
+    accountSoon: 'Votre relevé de compte et le paiement en ligne apparaîtront bientôt ici.', latestNews: 'Dernières annonces', latestDocuments: 'Derniers documents',
+    contact: 'Votre syndic', emailHelp: 'Pour changer d’e-mail, contactez votre syndic.',
+  },
+  emails: {
+    help: 'Tous les e-mails envoyés par la plateforme pour votre compte (invitations, annonces) et leur statut de remise.', to: 'Destinataire', subject: 'Objet',
+    status: { pending: 'En attente', sending: 'Envoi en cours', sent: 'Envoyé', failed: 'Échec', skipped: 'Non envoyé (e-mail non configuré)' },
+  },
 };
 
 i18n.use(initReactI18next).init({

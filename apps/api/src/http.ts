@@ -140,6 +140,8 @@ export function requireOperator(req: FastifyRequest): AuthContext {
 export function requireTenant(req: FastifyRequest, roles?: MembershipRole[]): AuthContext & { membership: AuthMembership; tenantId: string } {
   const a = requireReady(req);
   if (!a.membership || !a.tenantId) throw new HttpError(403, 'no_tenant_selected');
+  // Staff area: residents never reach it, whatever the route's role list says.
+  if (a.membership.role === 'resident') throw new HttpError(403, 'forbidden');
   if (roles && !roles.includes(a.membership.role)) throw new HttpError(403, 'forbidden');
   return a as AuthContext & { membership: AuthMembership; tenantId: string };
 }

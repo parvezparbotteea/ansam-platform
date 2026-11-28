@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { api, type Me } from '../api';
 import { ErrorAlert, PageLoader, StatusBadge, useNotify } from '../ui';
+import { AnnouncementsTab, DocumentsTab, ResidentsTab } from './property-people';
 
 export const UNIT_TYPES = ['apartment', 'villa', 'shop', 'office', 'parking', 'storage', 'plot', 'other'] as const;
 
@@ -67,8 +68,14 @@ export function PropertyDetailPage({ me }: { me: Me }) {
           <Tabs.Tab value="units">{t('property.tabUnits')}</Tabs.Tab>
           <Tabs.Tab value="buildings">{t('property.tabBuildings')}</Tabs.Tab>
           <Tabs.Tab value="keys">{t('property.tabKeys')}</Tabs.Tab>
+          <Tabs.Tab value="residents">{t('property.tabResidents')}</Tabs.Tab>
+          <Tabs.Tab value="documents">{t('property.tabDocuments')}</Tabs.Tab>
+          <Tabs.Tab value="announcements">{t('property.tabAnnouncements')}</Tabs.Tab>
           {canEdit && <Tabs.Tab value="import">{t('property.tabImport')}</Tabs.Tab>}
         </Tabs.List>
+        <Tabs.Panel value="residents" pt="md">{tab === 'residents' && <ResidentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
+        <Tabs.Panel value="documents" pt="md">{tab === 'documents' && <DocumentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
+        <Tabs.Panel value="announcements" pt="md">{tab === 'announcements' && <AnnouncementsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="overview" pt="md"><OverviewTab detail={q.data} canEdit={canEdit} /></Tabs.Panel>
         <Tabs.Panel value="units" pt="md">{tab === 'units' && <UnitsTab propertyId={property.id} keys={keys} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="buildings" pt="md">{tab === 'buildings' && <BuildingsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
@@ -475,13 +482,14 @@ function ImportTab({ propertyId, onDone }: { propertyId: string; onDone: () => v
   const { t } = useTranslation();
   const notify = useNotify();
   const refresh = useInvalidateProperty(propertyId);
+  const qc = useQueryClient();
   const [file, setFile] = useState<{ name: string; base64: string } | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const run = useMutation({
     mutationFn: (commit: boolean) => api.post<ImportReport>(`/api/t/properties/${propertyId}/import`, { fileBase64: file!.base64, commit }),
     onSuccess: (r) => {
       setReport(r);
-      if (r.committed) { notify.ok(t('import.done')); refresh(); setFile(null); setReport(null); onDone(); }
+      if (r.committed) { notify.ok(t('import.done')); refresh(); qc.invalidateQueries({ queryKey: ['residents', propertyId] }); setFile(null); setReport(null); onDone(); }
     },
   });
 

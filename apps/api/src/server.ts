@@ -2,6 +2,7 @@ import { buildApp } from './app.js';
 import { config } from './config.js';
 import { closeDb } from './db/pool.js';
 import { migrate } from './db/migrate.js';
+import { startOutboxLoop, stopOutboxLoop } from './email.js';
 import { ensureSuperAdmin } from './seed.js';
 
 // Migrations run on every start (safe: already-applied files are skipped, a lock prevents races).
@@ -10,9 +11,11 @@ await ensureSuperAdmin(config.SUPERADMIN_EMAIL, config.SUPERADMIN_PASSWORD, cons
 
 const app = await buildApp({ logger: true });
 await app.listen({ port: config.PORT, host: '0.0.0.0' });
+startOutboxLoop();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
+    stopOutboxLoop();
     await app.close();
     await closeDb();
     process.exit(0);

@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Card, Group, Menu, Modal, MultiSelect, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Menu, Modal, MultiSelect, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { Link } from 'react-router';
 import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -232,6 +232,39 @@ export function StaffPage() {
       </Modal>
       <TempPasswordModal value={temp} onClose={() => setTemp(null)} />
       {access && <PropertyAccessModal staff={access} onClose={() => setAccess(null)} />}
+    </Stack>
+  );
+}
+
+interface EmailRow { id: string; to_email: string; subject: string; kind: string; status: string; attempts: number; last_error: string | null; created_at: string; sent_at: string | null }
+
+export function EmailLogPage() {
+  const { t } = useTranslation();
+  const q = useQuery({ queryKey: ['emails'], queryFn: () => api.get<EmailRow[]>('/api/t/emails'), refetchInterval: 15_000 });
+  const color: Record<string, string> = { sent: 'teal', pending: 'blue', sending: 'blue', failed: 'red', skipped: 'orange' };
+  return (
+    <Stack>
+      <Title order={2}>{t('nav.emails')}</Title>
+      <Text size="sm" c="dimmed">{t('emails.help')}</Text>
+      {q.isLoading ? <PageLoader /> : <ErrorAlert error={q.error} />}
+      <Table.ScrollContainer minWidth={700}>
+        <Table striped fz="sm">
+          <Table.Thead>
+            <Table.Tr><Table.Th>{t('tenant.when')}</Table.Th><Table.Th>{t('emails.to')}</Table.Th><Table.Th>{t('emails.subject')}</Table.Th><Table.Th>{t('common.status')}</Table.Th></Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {(q.data ?? []).length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" size="sm">{t('common.none')}</Text></Table.Td></Table.Tr>}
+            {(q.data ?? []).map((e) => (
+              <Table.Tr key={e.id}>
+                <Table.Td>{formatDate(e.sent_at ?? e.created_at)}</Table.Td>
+                <Table.Td>{e.to_email}</Table.Td>
+                <Table.Td>{e.subject}</Table.Td>
+                <Table.Td><Badge color={color[e.status] ?? 'gray'} variant="light" title={e.last_error ?? undefined}>{t(`emails.status.${e.status}`)}</Badge></Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
     </Stack>
   );
 }

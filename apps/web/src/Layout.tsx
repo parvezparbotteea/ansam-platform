@@ -27,6 +27,7 @@ export function Layout({ me }: { me: Me }) {
         ...(me.role === 'manager_admin'
           ? [
               { to: '/app/staff', label: t('nav.staff') },
+              { to: '/app/emails', label: t('nav.emails') },
               { to: '/app/audit', label: t('nav.audit') },
               { to: '/app/settings', label: t('nav.settings') },
             ]
