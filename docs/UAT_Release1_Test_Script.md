@@ -1,0 +1,112 @@
+# Release 1 — user acceptance test script (staging)
+
+Site: **https://app-staging-b777e71b.up.railway.app** · Tick each line (✅ / ❌ + note). About 2 hours.
+
+## Before you start
+
+| # | Prepare | Why |
+|---|---|---|
+| P1 | Add `BREVO_API_KEY` and `EMAIL_FROM` to the staging **app** service in Railway | Invitations, notices, receipts are sent by email |
+| P2 | An authenticator app on your phone (Google / Microsoft Authenticator) | Staff sign-in uses 2FA |
+| P3 | 3 email addresses you can read, e.g. `parvez+admin@…`, `parvez+owner1@…`, `parvez+owner2@…` (the `+` trick works on Gmail / Outlook / Google Workspace) | One for the manager admin, two for residents |
+| P4 | Two browsers (or one normal + one private window) | Manager in one, resident in the other |
+
+Without P1 you can still test, but residents cannot receive their invitation link.
+
+---
+
+## A. Digital Breez console (you, super admin)
+
+| # | Do | Expected |
+|---|---|---|
+| A1 | Sign in with parvez@digibreez.com (temporary password in `.env.railway-staging`) | Asked to set up 2FA → scan QR → code → choose a new password |
+| A2 | Property managers → **New property manager** "Test Syndic Ltd", admin = your `+admin` email | A temporary password is shown **once** |
+| A3 | Open the manager → switch off "Rental management", switch on again | Saved, no error |
+| A4 | Switch the interface to **FR** | Every label in French |
+
+## B. Manager admin (browser 1, `+admin`)
+
+| # | Do | Expected |
+|---|---|---|
+| B1 | Sign in with the temporary password | 2FA set-up, then new password |
+| B2 | Staff → add a **Property officer** and an **Accountant** | Temporary passwords shown; counter "2 / 15" etc. |
+| B3 | Properties → **New property** "Test Residence", code `TEST`, total tantièmes 1000 | Opens with key GEN (1000) and a warning "tantièmes do not add up" |
+| B4 | Property file → fill **bank name, account number, Juice** → Save | Saved |
+| B5 | Excel import → download template → put 4 units: A-1 (400), A-2 (300), A-3 (300), P-1 parking attached to A-1 (0); Resident/Email for A-1 = `+owner1`, A-2 = `+owner2`; Opening balance A-3 = 1500 → upload | Anomaly report first; fix any error; **Confirm** |
+| B6 | Keys & tantièmes | GEN shows **1000 / 1000 balanced** |
+| B7 | Units tab | 4 units, P-1 attached to A-1, totals row green |
+| B8 | Owner accounts | A-3 balance **Rs 1,500.00** (opening balance) |
+| B9 | Try a bad file: duplicate a unit reference in Excel and upload | Error with sheet / row / column; nothing imported |
+
+## C. Residents (invitation and portal)
+
+| # | Do | Expected |
+|---|---|---|
+| C1 | Residents tab → **Invite everyone not yet registered** | 2 invitations sent; status "Invited" |
+| C2 | Emails sent page | 2 emails "Sent" (or "Not sent" if P1 not done) |
+| C3 | Browser 2: open the link in the `+owner1` email | Page shows manager, property, unit A-1 |
+| C4 | Create the access (password, accept terms) | Lands in the residents' portal, **no 2FA** asked |
+| C5 | Portal Home | Only unit **A-1** (with nothing of other units or other properties) |
+| C6 | Open the link a second time | "Invitation not valid / already used" |
+| C7 | Resident tries `…/app/properties` in the address bar | Sent back to the portal |
+| C8 | Phone: open the portal on your mobile | Readable, tabs usable |
+
+## D. Documents and announcements
+
+| # | Do | Expected |
+|---|---|---|
+| D1 | Manager: Documents → upload a PDF "Règlement", visible to **Residents** | Listed |
+| D2 | Upload another PDF visible to **Staff only** | Listed |
+| D3 | Resident: Documents | Sees the Règlement only, downloads it |
+| D4 | Manager: Announcements → "Water cut Tuesday", send by email | "2 emails queued"; resident sees it in News and receives the email |
+
+## E. Budget and calls for funds
+
+| # | Do | Expected |
+|---|---|---|
+| E1 | Budget & calls → **New budget**, year **2026**, quarterly | Budget 2026 draft (a past year, so calls are already overdue for the arrears test) |
+| E2 | Line "Cleaning" GEN Rs 400,000; Fonds de prévoyance Rs 10,000 → **Record AGM approval** | Refused: minimum 5% = Rs 20,000 |
+| E3 | Click **5%**, approve with an AGM date | Status Approved; 4 quarters with due dates 01/01, 01/04, 01/07, 01/10 |
+| E4 | **Prepare** Q1 | Draft Rs 105,000; A-1 Rs 42,000, A-2 31,500, A-3 31,500 (parking P-1 has 0 tantièmes, shown on A-1's notice) |
+| E5 | Open the PDF of A-1 | Amount, reference `TEST-A1-01`, bank and Juice details |
+| E6 | Change a tantième of A-2 (300 → 299), then try to **Issue** Q1 | Refused: "tantièmes changed / keys do not balance". Put it back to 300 |
+| E7 | **Issue** Q1, then prepare and issue Q2 | Owner accounts debited; `+owner1` receives the call email (French/English per resident) |
+| E8 | Owner accounts → A-1 statement | Q1 charges + fonds de prévoyance lines, running balance |
+| E9 | Resident: My account | Balance, reference to quote, notices with PDF |
+
+## F. Payments, arrears, reminders
+
+| # | Do | Expected |
+|---|---|---|
+| F1 | Resident: **I have paid** Rs 42,000, attach a screenshot | "To confirm" |
+| F2 | Manager: Payments → view proof → **Confirm** | Receipt no. 1; resident gets the receipt email; A-1 balance = Q2 only |
+| F3 | Resident declares Rs 10 → manager **Rejects** with a reason | Resident sees "Not confirmed" + reason, gets an email |
+| F4 | Manager: **Record a payment** for A-2, cash Rs 50,000 | Receipt no. 2; A-2: Q1 settled, part of Q2 |
+| F5 | Arrears tab | Ages 0–30 / 31–60 / … by due date; totals |
+| F6 | **Send a reminder to every overdue owner** | Only owners with an email get it; running it again → "recently reminded" |
+| F7 | Reverse receipt no. 2 (reason "test") | A-2 balance goes back up; receipt marked Reversed |
+| F8 | Cancel the Q2 call (reason) | Counter-entries on each account; Q2 can be prepared again |
+
+## G. Incidents
+
+| # | Do | Expected |
+|---|---|---|
+| G1 | Resident: Incidents → report "Lift stuck", urgency High, with a photo | Listed as New; manager staff receive an email |
+| G2 | Manager: Incidents → open → status **Acknowledged**, assign "Lift company", message | Resident gets an email and sees the update |
+| G3 | Resident adds a message | Manager sees it in the timeline |
+
+## H. Dashboard, export, security
+
+| # | Do | Expected |
+|---|---|---|
+| H1 | Dashboard | Called, collected (%), overdue, payments to confirm, open incidents, residents registered |
+| H2 | Property → **Export to Excel** | One file, 9 sheets (units, residents, ledger, balances, receipts, calls, incidents…) |
+| H3 | Sign in as the **Accountant** (B2) | Can confirm payments; cannot manage staff |
+| H4 | Limit the Property officer to another property only → sign in as officer | Test Residence not visible |
+| H5 | Console: create a 2nd manager "Other Syndic"; sign in as its admin | Sees **nothing** of Test Syndic |
+| H6 | Audit log (manager admin) | Every action above listed with who and when |
+| H7 | Wrong password 5 times on any staff account | Account locked 15 minutes |
+
+---
+
+**Report:** for each ❌ note the step number, what you saw, and a screenshot. Send them to me in one message and I fix them in order of importance.
