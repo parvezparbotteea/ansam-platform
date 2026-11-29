@@ -6,7 +6,7 @@ Site: **https://app-staging-b777e71b.up.railway.app** · Tick each line (✅ / �
 
 | # | Prepare | Why |
 |---|---|---|
-| P1 | Add `BREVO_API_KEY` and `EMAIL_FROM` to the staging **app** service in Railway | Invitations, notices, receipts are sent by email |
+| P1 | Nothing to do: email sending is already configured on staging (sender ansam@digibreez.com) | Invitations, notices, receipts are sent by email |
 | P2 | An authenticator app on your phone (Google / Microsoft Authenticator) | Staff sign-in uses 2FA |
 | P3 | 3 email addresses you can read, e.g. `parvez+admin@…`, `parvez+owner1@…`, `parvez+owner2@…` (the `+` trick works on Gmail / Outlook / Google Workspace) | One for the manager admin, two for residents |
 | P4 | Two browsers (or one normal + one private window) | Manager in one, resident in the other |
