@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, formatDate, formatRs, type Me, type Role } from '../api';
-import { ErrorAlert, PageLoader, StatusBadge, TempPasswordModal, useNotify } from '../ui';
+import { ErrorAlert, PageLoader, StatusBadge, TempPasswordModal, useNotify, type AccessResult } from '../ui';
 import { AuditTable, type AuditRow } from './operator';
 
 interface Account {
@@ -186,14 +186,14 @@ export function StaffPage() {
   const account = useAccount();
   const q = useQuery({ queryKey: ['staff'], queryFn: () => api.get<StaffRow[]>('/api/t/staff') });
   const [open, setOpen] = useState(false);
-  const [temp, setTemp] = useState<{ email: string; password: string | null } | null>(null);
+  const [temp, setTemp] = useState<AccessResult | null>(null);
   const [access, setAccess] = useState<StaffRow | null>(null);
   const form = useForm({ initialValues: { fullName: '', email: '', role: 'property_officer' as Role } });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['staff'] }); void qc.invalidateQueries({ queryKey: ['account'] }); };
 
   const add = useMutation({
-    mutationFn: (v: typeof form.values) => api.post<{ temporaryPassword: string | null }>('/api/t/staff', v),
-    onSuccess: (r) => { setTemp({ email: form.values.email, password: r.temporaryPassword }); form.reset(); setOpen(false); refresh(); },
+    mutationFn: (v: typeof form.values) => api.post<{ setupLink: string | null }>('/api/t/staff', v),
+    onSuccess: (r) => { setTemp({ email: form.values.email, setupLink: r.setupLink }); form.reset(); setOpen(false); refresh(); },
   });
   const update = useMutation({
     mutationFn: ({ id, ...body }: { id: string; role?: Role; status?: string }) => api.patch(`/api/t/staff/${id}`, body),
@@ -201,7 +201,7 @@ export function StaffPage() {
     onError: notify.error,
   });
   const reset = useMutation({
-    mutationFn: (s: StaffRow) => api.post<{ temporaryPassword: string }>(`/api/t/staff/${s.id}/reset-access`).then((r) => ({ email: s.email, password: r.temporaryPassword })),
+    mutationFn: (s: StaffRow) => api.post<{ setupLink: string }>(`/api/t/staff/${s.id}/reset-access`).then((r) => ({ email: s.email, setupLink: r.setupLink })),
     onSuccess: (r) => setTemp(r),
     onError: notify.error,
   });

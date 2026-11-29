@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit } from '../audit.js';
 import type { MembershipRole } from '../db/types.js';
 import { clientIp, HttpError, parse, requireTenant, tenantStaffCount, tenantTx } from '../http.js';
-import { addMembership, findOrCreateUser, resetAccess } from './users.js';
+import { addMembership, emailStaffAccess, findOrCreateUser, resetAccess } from './users.js';
 
 const STAFF_ROLES = ['manager_admin', 'property_officer', 'accountant', 'read_only'] as const satisfies readonly MembershipRole[];
 const ADMIN: MembershipRole[] = ['manager_admin'];
@@ -95,13 +95,14 @@ export async function tenantRoutes(app: FastifyInstance) {
       role: z.enum(STAFF_ROLES),
     }), req.body);
     return tenantTx(a, async (trx) => {
-      const t = await trx.selectFrom('tenants').select('staff_limit').where('id', '=', a.tenantId).executeTakeFirstOrThrow();
+      const t = await trx.selectFrom('tenants').select(['staff_limit', 'name']).where('id', '=', a.tenantId).executeTakeFirstOrThrow();
       if ((await tenantStaffCount(trx, a.tenantId)) >= t.staff_limit) throw new HttpError(409, 'staff_limit_reached', { limit: t.staff_limit });
       const user = await findOrCreateUser(trx, body.email, body.fullName);
       if (user.isOperator) throw new HttpError(400, 'email_not_allowed');
       const m = await addMembership(trx, a.tenantId, user.userId, body.role);
+      await emailStaffAccess(trx, { tenantId: a.tenantId, tenantName: t.name, email: body.email, name: body.fullName, role: body.role, setupLink: user.setupLink });
       await audit(trx, { action: 'staff.added', tenantId: a.tenantId, userId: a.user.id, entityType: 'membership', entityId: m.id, ip: clientIp(req), details: { email: body.email, role: body.role } });
-      return { membershipId: m.id, temporaryPassword: user.temporaryPassword };
+      return { membershipId: m.id, invited: true, existingUser: !user.isNew, setupLink: user.setupLink };
     });
   });
 
@@ -136,15 +137,17 @@ export async function tenantRoutes(app: FastifyInstance) {
     const a = requireTenant(req, ADMIN);
     const { id } = parse(idParam, req.params);
     return tenantTx(a, async (trx) => {
-      const m = await trx.selectFrom('memberships').select(['user_id']).where('id', '=', id).where('tenant_id', '=', a.tenantId).executeTakeFirst();
+      const m = await trx.selectFrom('memberships as m').innerJoin('users as u', 'u.id', 'm.user_id').innerJoin('tenants as t', 't.id', 'm.tenant_id')
+        .select(['m.user_id', 'm.role', 'u.email', 'u.full_name', 't.name as tenant_name']).where('m.id', '=', id).where('m.tenant_id', '=', a.tenantId).executeTakeFirst();
       if (!m) throw new HttpError(404, 'not_found');
       if (m.user_id === a.user.id) throw new HttpError(400, 'use_change_password');
       // A login shared with another property manager can only be reset by Digital Breez.
       const shared = await sql<{ shared: boolean }>`select user_is_shared(${m.user_id}::uuid, ${a.tenantId}::uuid) as shared`.execute(trx);
       if (shared.rows[0]?.shared) throw new HttpError(409, 'shared_login_contact_support');
-      const temp = await resetAccess(trx, m.user_id);
+      const setupLink = await resetAccess(trx, m.user_id);
+      await emailStaffAccess(trx, { tenantId: a.tenantId, tenantName: m.tenant_name, email: m.email, name: m.full_name, role: m.role, setupLink, reset: true });
       await audit(trx, { action: 'staff.access_reset', tenantId: a.tenantId, userId: a.user.id, entityType: 'membership', entityId: id, ip: clientIp(req) });
-      return { temporaryPassword: temp };
+      return { invited: true, setupLink };
     });
   });
 

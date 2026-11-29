@@ -7,7 +7,7 @@ import { config } from '../config.js';
 import { createDemo } from '../demo/seed.js';
 import { clientIp, HttpError, operatorTx, parse, requireOperator } from '../http.js';
 import { MODULE_CODES, MODULES } from '../modules.js';
-import { addMembership, findOrCreateUser, resetAccess } from './users.js';
+import { addMembership, emailStaffAccess, findOrCreateUser, resetAccess } from './users.js';
 
 const tenantFields = z.object({
   name: z.string().trim().min(2).max(160),
@@ -58,11 +58,12 @@ export async function operatorRoutes(app: FastifyInstance) {
       const admin = await findOrCreateUser(trx, body.adminEmail, body.adminName);
       if (admin.isOperator) throw new HttpError(400, 'operator_cannot_be_customer_admin');
       await addMembership(trx, tenant.id, admin.userId, 'manager_admin');
+      await emailStaffAccess(trx, { tenantId: tenant.id, tenantName: tenant.name, email: body.adminEmail, name: body.adminName, role: 'manager_admin', setupLink: admin.setupLink });
       await audit(trx, {
         action: 'operator.tenant_created', userId: a.user.id, tenantId: tenant.id, entityType: 'tenant',
         entityId: tenant.id, ip: clientIp(req), details: { name: tenant.name, adminEmail: body.adminEmail },
       });
-      return { id: tenant.id, adminEmail: body.adminEmail, temporaryPassword: admin.temporaryPassword };
+      return { id: tenant.id, adminEmail: body.adminEmail, invited: true, existingUser: !admin.isNew, setupLink: admin.setupLink };
     });
   });
 
@@ -142,13 +143,14 @@ export async function operatorRoutes(app: FastifyInstance) {
     const { id } = parse(idParam, req.params);
     const body = parse(z.object({ email: z.string().trim().toLowerCase().email(), fullName: z.string().trim().min(2).max(120) }), req.body);
     return operatorTx(a, async (trx) => {
-      const t = await trx.selectFrom('tenants').select('id').where('id', '=', id).executeTakeFirst();
+      const t = await trx.selectFrom('tenants').select(['id', 'name']).where('id', '=', id).executeTakeFirst();
       if (!t) throw new HttpError(404, 'not_found');
       const user = await findOrCreateUser(trx, body.email, body.fullName);
       if (user.isOperator) throw new HttpError(400, 'operator_cannot_be_customer_admin');
       await addMembership(trx, id, user.userId, 'manager_admin');
+      await emailStaffAccess(trx, { tenantId: id, tenantName: t.name, email: body.email, name: body.fullName, role: 'manager_admin', setupLink: user.setupLink });
       await audit(trx, { action: 'operator.admin_added', userId: a.user.id, tenantId: id, entityType: 'user', entityId: user.userId, ip: clientIp(req), details: { email: body.email } });
-      return { userId: user.userId, temporaryPassword: user.temporaryPassword };
+      return { userId: user.userId, invited: true, existingUser: !user.isNew, setupLink: user.setupLink };
     });
   });
 
@@ -156,12 +158,36 @@ export async function operatorRoutes(app: FastifyInstance) {
     const a = requireOperator(req);
     const { id } = parse(idParam, req.params);
     return operatorTx(a, async (trx) => {
-      const u = await trx.selectFrom('users').select(['id', 'is_operator', 'email']).where('id', '=', id).executeTakeFirst();
+      const u = await trx.selectFrom('users').select(['id', 'is_operator', 'email', 'full_name']).where('id', '=', id).executeTakeFirst();
       if (!u) throw new HttpError(404, 'not_found');
       if (u.is_operator && u.id !== a.user.id) throw new HttpError(403, 'cannot_reset_operator');
-      const temp = await resetAccess(trx, id);
+      const setupLink = await resetAccess(trx, id);
+      await emailStaffAccess(trx, { tenantId: null, tenantName: 'Digital Breez', email: u.email, name: u.full_name, role: 'manager_admin', setupLink, reset: true });
       await audit(trx, { action: 'operator.user_access_reset', userId: a.user.id, entityType: 'user', entityId: id, ip: clientIp(req), details: { email: u.email } });
-      return { temporaryPassword: temp };
+      return { invited: true, setupLink };
+    });
+  });
+
+  // ---------------------------------------------------------------- delete a property manager and all its data
+  // Allowed on test/demo environments (DEMO_TOOLS=true); elsewhere only while it has no financial records.
+  app.delete('/api/operator/tenants/:id', async (req) => {
+    const a = requireOperator(req);
+    const { id } = parse(idParam, req.params);
+    const { confirmName } = parse(z.object({ confirmName: z.string().trim() }), req.body ?? {});
+    return operatorTx(a, async (trx) => {
+      const t = await trx.selectFrom('tenants').select(['id', 'name']).where('id', '=', id).executeTakeFirst();
+      if (!t) throw new HttpError(404, 'not_found');
+      if (confirmName.toLowerCase() !== t.name.trim().toLowerCase()) throw new HttpError(400, 'confirm_name_mismatch');
+      let removedLogins: number;
+      try {
+        const r = await sql<{ removed: number }>`select operator_purge_tenant(${id}::uuid, ${config.DEMO_TOOLS === 'true'}) as removed`.execute(trx);
+        removedLogins = Number(r.rows[0]?.removed ?? 0);
+      } catch (e) {
+        if (String((e as Error).message).includes('has_financial_records')) throw new HttpError(409, 'has_financial_records');
+        throw e;
+      }
+      await audit(trx, { action: 'operator.tenant_deleted', userId: a.user.id, tenantId: id, entityType: 'tenant', entityId: id, ip: clientIp(req), details: { name: t.name, removedLogins } });
+      return { ok: true, removedLogins };
     });
   });
 

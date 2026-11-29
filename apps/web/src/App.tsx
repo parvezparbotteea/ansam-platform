@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { setLanguage } from './i18n';
 import { Layout } from './Layout';
-import { ChangePasswordPage, LoginPage, MfaPage } from './pages/auth';
+import { ChangePasswordPage, LoginPage, MfaPage, SetupPage } from './pages/auth';
 import { CustomerDetailPage, CustomersPage, OperatorAuditPage } from './pages/operator';
 import { PropertyDetailPage } from './pages/property';
 import { RegisterPage, ResidentApp } from './pages/resident';
@@ -20,6 +20,7 @@ export function App() {
 
   // The invitation page works whether or not someone is signed in on this browser.
   if (location.pathname === '/register') return <RegisterPage />;
+  if (location.pathname === '/setup') return <SetupPage />;
   if (isLoading) return <PageLoader />;
 
   if (!me) {

@@ -22,6 +22,8 @@ export interface UsersTable {
   failed_logins: Generated<number>;
   locked_until: Date | null;
   last_login_at: Date | null;
+  setup_token_hash: string | null;
+  setup_expires_at: Date | null;
   created_at: GenTimestamp;
   updated_at: GenTimestamp;
 }

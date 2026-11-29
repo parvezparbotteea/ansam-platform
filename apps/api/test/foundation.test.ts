@@ -17,9 +17,10 @@ beforeAll(async () => {
       name: `Manager ${key}`, adminEmail: `admin${key.toLowerCase()}@test.local`, adminName: `Admin ${key}`,
     });
     expect(created.status).toBe(200);
-    expect(created.body.temporaryPassword).toBeTruthy();
+    expect(created.body.invited).toBe(true);
+    expect(created.body.setupLink).toMatch(/\/setup\?token=/);
     const admin = new Client(app);
-    await admin.firstSignIn(`admin${key.toLowerCase()}@test.local`, created.body.temporaryPassword);
+    await admin.setupFromLink(created.body.setupLink);
     const p = await admin.post('/api/t/properties', { name: `Residence ${key}`, code: `RES-${key}` });
     expect(p.status).toBe(200);
     tenants[key] = { id: created.body.id, admin, propertyId: p.body.id };
@@ -125,7 +126,7 @@ describe('staff and roles', () => {
     const reset = await tenants.B.admin.get('/api/t/staff');
     const m = reset.body.find((s: any) => s.email === 'officer.b@test.local');
     const temp = await tenants.B.admin.post(`/api/t/staff/${m.id}/reset-access`);
-    await officer.firstSignIn('officer.b@test.local', temp.body.temporaryPassword);
+    await officer.setupFromLink(temp.body.setupLink);
     expect((await officer.get('/api/t/staff')).status).toBe(403);
     expect((await officer.get('/api/t/properties')).status).toBe(200);
   });
@@ -143,5 +144,94 @@ describe('staff and roles', () => {
     expect((await tenants.A.admin.get('/api/t/properties')).status).toBe(403);
     await sa.patch(`/api/operator/tenants/${tenants.A.id}`, { status: 'active' });
     expect((await tenants.A.admin.get('/api/t/properties')).status).toBe(200);
+  });
+});
+
+describe('staff invitations by email', () => {
+  it('a new manager admin gets an email with a link to choose a password', async () => {
+    const created = await sa.post('/api/operator/tenants', { name: 'Invite Co', adminEmail: 'invite.admin@test.local', adminName: 'Invite Admin' });
+    expect(created.status).toBe(200);
+    const mails = await withScope({ tenantId: created.body.id }, (trx) => trx.selectFrom('email_outbox').selectAll().where('to_email', '=', 'invite.admin@test.local').execute());
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.kind).toBe('staff_invitation');
+    expect(mails[0]!.html_body).toContain(created.body.setupLink.replace(/&/g, '&amp;'));
+
+    const token = new URL(created.body.setupLink).searchParams.get('token');
+    const info = await new Client(await getApp()).get(`/api/public/setup/${token}`);
+    expect(info.body).toEqual({ email: 'invite.admin@test.local', fullName: 'Invite Admin' });
+
+    const admin = new Client(await getApp());
+    expect((await admin.post(`/api/public/setup/${token}`, { password: 'short' })).status).toBe(400);
+    await admin.setupFromLink(created.body.setupLink);
+    expect((await admin.get('/api/t/properties')).status).toBe(200);
+    // the link works once
+    expect((await new Client(await getApp()).get(`/api/public/setup/${token}`)).status).toBe(404);
+    // and the chosen password signs in
+    const again = new Client(await getApp());
+    expect((await again.post('/api/auth/login', { email: 'invite.admin@test.local', password: 'Permanent-Pass-99' })).status).toBe(200);
+  });
+
+  it('rejects unknown and expired links', async () => {
+    const c = new Client(await getApp());
+    expect((await c.get('/api/public/setup/not-a-real-token-at-all-xx')).status).toBe(404);
+    const add = await tenants.A.admin.post('/api/t/staff', { email: 'late.staff@test.local', fullName: 'Late Staff', role: 'accountant' });
+    expect(add.body.invited).toBe(true);
+    await withScope({ operator: true }, (trx) => trx.updateTable('users').set({ setup_expires_at: new Date(Date.now() - 1000) }).where('email', '=', 'late.staff@test.local').execute());
+    const token = new URL(add.body.setupLink).searchParams.get('token');
+    expect((await c.get(`/api/public/setup/${token}`)).status).toBe(410);
+  });
+});
+
+describe('deleting a property manager', () => {
+  it('needs the exact name, then removes the manager, its data and its logins', async () => {
+    const created = await sa.post('/api/operator/tenants', { name: 'Delete Me Ltd', adminEmail: 'delete.me@test.local', adminName: 'Delete Me' });
+    const id = created.body.id;
+    const admin = new Client(await getApp());
+    await admin.setupFromLink(created.body.setupLink);
+    expect((await admin.post('/api/t/properties', { name: 'Doomed Residence', code: 'DOOM' })).status).toBe(200);
+
+    expect((await sa.call('DELETE', `/api/operator/tenants/${id}`, { confirmName: 'Wrong name' })).body.error).toBe('confirm_name_mismatch');
+    expect((await admin.call('DELETE', `/api/operator/tenants/${id}`, { confirmName: 'Delete Me Ltd' })).status).toBe(403);
+
+    const del = await sa.call('DELETE', `/api/operator/tenants/${id}`, { confirmName: 'delete me ltd' });
+    expect(del.status).toBe(200);
+    expect(del.body.removedLogins).toBe(1);
+    expect((await sa.get(`/api/operator/tenants/${id}`)).status).toBe(404);
+    expect((await admin.get('/api/t/properties')).status).toBe(401);
+
+    // the same email can be invited again
+    const again = await sa.post('/api/operator/tenants', { name: 'Delete Me Ltd', adminEmail: 'delete.me@test.local', adminName: 'Delete Me' });
+    expect(again.status).toBe(200);
+    expect(again.body.existingUser).toBe(false);
+    // the audit trail keeps the deletion
+    const log = (await sa.get('/api/operator/audit')).body;
+    expect(log.some((e: any) => e.action === 'operator.tenant_deleted' && e.details.name === 'Delete Me Ltd')).toBe(true);
+  });
+
+  it('keeps logins shared with another manager', async () => {
+    const created = await sa.post('/api/operator/tenants', { name: 'Shared Del', adminEmail: 'shared.del@test.local', adminName: 'Shared Del' });
+    expect((await sa.post(`/api/operator/tenants/${tenants.B.id}/admins`, { email: 'shared.del@test.local', fullName: 'Shared Del' })).status).toBe(200);
+    const del = await sa.call('DELETE', `/api/operator/tenants/${created.body.id}`, { confirmName: 'Shared Del' });
+    expect(del.body.removedLogins).toBe(0);
+  });
+
+  it('refuses a manager with financial records outside test environments', async () => {
+    const { newTenant } = await import('./helpers.js');
+    const t = await newTenant('Fin Guard');
+    const operatorId = (await withScope({ operator: true }, (trx) => trx.selectFrom('users').select('id').where('is_operator', '=', true).executeTakeFirstOrThrow())).id;
+    // simulate one ledger row
+    const p = await t.admin.post('/api/t/properties', { name: 'Fin Res', code: 'FIN' });
+    await withScope({ tenantId: t.tenantId }, async (trx) => {
+      const u = await trx.insertInto('units').values({ tenant_id: t.tenantId, property_id: p.body.id, ref: 'A1' }).returning('id').executeTakeFirstOrThrow();
+      await trx.insertInto('ledger_entries').values({
+        tenant_id: t.tenantId, property_id: p.body.id, unit_id: u.id, entry_date: '2026-01-01', kind: 'opening', amount_cents: 1000, description: 'test',
+      }).execute();
+    });
+    await expect(withScope({ operator: true, userId: operatorId }, (trx) => sql`select operator_purge_tenant(${t.tenantId}::uuid, false)`.execute(trx)))
+      .rejects.toThrow(/has_financial_records/);
+    // allowed on a test environment, and the immutable rows go with it
+    await withScope({ operator: true, userId: operatorId }, (trx) => sql`select operator_purge_tenant(${t.tenantId}::uuid, true)`.execute(trx));
+    const left = await withScope({ tenantId: t.tenantId }, (trx) => trx.selectFrom('ledger_entries').select('id').execute());
+    expect(left).toHaveLength(0);
   });
 });

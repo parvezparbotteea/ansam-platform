@@ -54,12 +54,20 @@ export function StatusBadge({ status }: { status: string }) {
   return <Badge color={color} variant="light">{t(`common.${status}`)}</Badge>;
 }
 
-/** Shows a temporary password once, after creating or resetting an account. */
-export function TempPasswordModal({ value, onClose }: { value: { email: string; password: string | null } | null; onClose: () => void }) {
+export interface AccessResult { email: string; setupLink?: string | null; password?: string | null }
+
+/** After creating or resetting an account: the invitation was emailed (backup link shown), or the login already existed. */
+export function TempPasswordModal({ value, onClose }: { value: AccessResult | null; onClose: () => void }) {
   const { t } = useTranslation();
   return (
-    <Modal opened={!!value} onClose={onClose} title={t('operator.tempPasswordTitle')} centered>
-      {value && (value.password ? (
+    <Modal opened={!!value} onClose={onClose} title={value?.setupLink ? t('operator.inviteSentTitle') : value?.password ? t('operator.tempPasswordTitle') : t('operator.accessGrantedTitle')} centered>
+      {value && (value.setupLink ? (
+        <Stack>
+          <Text size="sm">{t('operator.inviteSentText', { email: value.email })}</Text>
+          <Text size="xs" c="dimmed">{t('operator.inviteBackup')}</Text>
+          <Code block fz="xs" style={{ wordBreak: 'break-all' }}>{value.setupLink}</Code>
+        </Stack>
+      ) : value.password ? (
         <Stack>
           <Text size="sm">{t('operator.tempPasswordText', { email: value.email })}</Text>
           <Code block fz="lg" ta="center">{value.password}</Code>

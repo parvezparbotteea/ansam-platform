@@ -64,7 +64,7 @@ export async function createDemo(operatorUserId: string, adminEmail: string, adm
       name: `Demo Syndic Ltd (${stamp})`, brn: 'C00000000', email: 'contact@demo-syndic.example', phone: '+230 400 0000', address: 'Ebène, Mauritius',
     }).returning('id').executeTakeFirstOrThrow();
     await trx.insertInto('tenant_modules').values(MODULES.map((m) => ({ tenant_id: t.id, module_code: m.code, enabled: m.defaultOn }))).execute();
-    const admin = await findOrCreateUser(trx, adminEmail.toLowerCase(), adminName);
+    const admin = await findOrCreateUser(trx, adminEmail.toLowerCase(), adminName, 'temporary');
     if (admin.isOperator) throw new Error('The demo admin email must not be the Digital Breez super admin');
     await addMembership(trx, t.id, admin.userId, 'manager_admin');
     // the demo resident signs in with a known password (residents have no 2FA)

@@ -1,9 +1,9 @@
-import { Anchor, Button, Center, Code, Image, Paper, PasswordInput, PinInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Center, Code, Image, Paper, PasswordInput, PinInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import { ErrorAlert, PageLoader, useNotify } from '../ui';
 
 function AuthCard({ title, children }: { title: string; children: ReactNode }) {
@@ -163,5 +163,52 @@ export function ChangePasswordPage({ forced = false }: { forced?: boolean }) {
       <Title order={3} mb="md">{t('common.changePassword')}</Title>
       {form}
     </Paper>
+  );
+}
+
+/** Public page from the staff invitation email: choose a password, then set up 2FA. */
+export function SetupPage() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const token = new URLSearchParams(window.location.search).get('token') ?? '';
+  const info = useQuery({ queryKey: ['setup', token], queryFn: () => api.get<{ email: string; fullName: string }>(`/api/public/setup/${token}`), enabled: !!token, retry: false });
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      await api.post(`/api/public/setup/${token}`, { password });
+      await qc.invalidateQueries({ queryKey: ['me'] });
+      window.location.href = '/';
+    } catch (err) { setError(err); setBusy(false); }
+  }
+
+  const expired = info.error instanceof ApiError && info.error.code === 'setup_link_expired';
+  return (
+    <AuthCard title={t('setup.title')}>
+      {info.isLoading && <PageLoader />}
+      {(!token || info.isError) && (
+        <Alert color="orange" title={t('setup.invalidTitle')}>{expired ? t('setup.expired') : t('setup.invalid')}</Alert>
+      )}
+      {info.data && (
+        <form onSubmit={submit}>
+          <Stack>
+            <Text size="sm">{t('setup.intro', { name: info.data.fullName })}</Text>
+            <TextInput label={t('common.email')} value={info.data.email} disabled />
+            <ErrorAlert error={error} />
+            <PasswordInput label={t('auth.newPassword')} description={t('auth.passwordRule')} autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+            <PasswordInput label={t('auth.confirmPassword')} autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.currentTarget.value)}
+              error={confirm && confirm !== password ? t('auth.passwordsDiffer') : undefined} />
+            <Button type="submit" loading={busy} disabled={!password || password !== confirm}>{t('setup.submit')}</Button>
+            <Text size="xs" c="dimmed">{t('setup.next')}</Text>
+          </Stack>
+        </form>
+      )}
+      <Anchor href="/login" size="sm">{t('setup.toLogin')}</Anchor>
+    </AuthCard>
   );
 }

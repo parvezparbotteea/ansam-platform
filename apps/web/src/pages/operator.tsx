@@ -3,9 +3,9 @@ import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { api, formatDate, formatRs } from '../api';
-import { ErrorAlert, PageLoader, StatusBadge, TempPasswordModal, useNotify } from '../ui';
+import { ErrorAlert, PageLoader, StatusBadge, TempPasswordModal, useNotify, type AccessResult } from '../ui';
 
 interface TenantRow {
   id: string; name: string; brn: string | null; email: string | null; status: string; staffLimit: number;
@@ -16,7 +16,7 @@ export function CustomersPage() {
   const { t } = useTranslation();
   const list = useQuery({ queryKey: ['op-tenants'], queryFn: () => api.get<TenantRow[]>('/api/operator/tenants') });
   const [creating, setCreating] = useState(false);
-  const [temp, setTemp] = useState<{ email: string; password: string | null } | null>(null);
+  const [temp, setTemp] = useState<AccessResult | null>(null);
   const demoEnabled = useQuery({ queryKey: ['op-demo'], queryFn: () => api.get<{ enabled: boolean }>('/api/operator/demo') });
   const [demoOpen, setDemoOpen] = useState(false);
 
@@ -62,7 +62,7 @@ export function CustomersPage() {
           </Table>
         </Table.ScrollContainer>
       )}
-      <NewCustomerModal opened={creating} onClose={() => setCreating(false)} onCreated={(email, password) => setTemp({ email, password })} />
+      <NewCustomerModal opened={creating} onClose={() => setCreating(false)} onCreated={(r) => setTemp(r)} />
       <TempPasswordModal value={temp} onClose={() => setTemp(null)} />
     </Stack>
   );
@@ -115,19 +115,19 @@ function DemoModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function NewCustomerModal({ opened, onClose, onCreated }: { opened: boolean; onClose: () => void; onCreated: (email: string, pw: string | null) => void }) {
+function NewCustomerModal({ opened, onClose, onCreated }: { opened: boolean; onClose: () => void; onCreated: (r: AccessResult) => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const form = useForm({
     initialValues: { name: '', brn: '', vatNumber: '', email: '', phone: '', address: '', staffLimit: 15, adminName: '', adminEmail: '' },
   });
   const create = useMutation({
-    mutationFn: (v: typeof form.values) => api.post<{ id: string; temporaryPassword: string | null; adminEmail: string }>('/api/operator/tenants', v),
+    mutationFn: (v: typeof form.values) => api.post<{ id: string; setupLink: string | null; adminEmail: string }>('/api/operator/tenants', v),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['op-tenants'] });
       form.reset();
       onClose();
-      onCreated(r.adminEmail, r.temporaryPassword);
+      onCreated({ email: r.adminEmail, setupLink: r.setupLink });
     },
   });
   return (
@@ -174,7 +174,7 @@ export function CustomerDetailPage() {
   const q = useQuery({ queryKey: key, queryFn: () => api.get<TenantDetail>(`/api/operator/tenants/${id}`) });
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [temp, setTemp] = useState<{ email: string; password: string | null } | null>(null);
+  const [temp, setTemp] = useState<AccessResult | null>(null);
 
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const patch = useMutation({
@@ -188,8 +188,8 @@ export function CustomerDetailPage() {
     onError: notify.error,
   });
   const reset = useMutation({
-    mutationFn: (s: { userId: string; email: string }) => api.post<{ temporaryPassword: string }>(`/api/operator/users/${s.userId}/reset-access`).then((r) => ({ ...r, email: s.email })),
-    onSuccess: (r) => { setTemp({ email: r.email, password: r.temporaryPassword }); void refresh(); },
+    mutationFn: (s: { userId: string; email: string }) => api.post<{ setupLink: string }>(`/api/operator/users/${s.userId}/reset-access`).then((r) => ({ ...r, email: s.email })),
+    onSuccess: (r) => { setTemp({ email: r.email, setupLink: r.setupLink }); void refresh(); },
     onError: notify.error,
   });
 
@@ -265,9 +265,11 @@ export function CustomerDetailPage() {
         </SimpleGrid>
       </Card>
 
+      <DeleteCustomerCard tenantId={tenant.id} name={tenant.name} />
+
       <EditTenantModal opened={editing} onClose={() => setEditing(false)} tenant={tenant} onSave={(v) => patch.mutate(v)} saving={patch.isPending} />
       <AddAdminModal opened={adding} onClose={() => setAdding(false)} tenantId={tenant.id}
-        onAdded={(email, pw) => { setTemp({ email, password: pw }); void refresh(); }} />
+        onAdded={(r) => { setTemp(r); void refresh(); }} />
       <TempPasswordModal value={temp} onClose={() => setTemp(null)} />
     </Stack>
   );
@@ -315,12 +317,12 @@ function EditTenantModal({ opened, onClose, tenant, onSave, saving }: {
   );
 }
 
-function AddAdminModal({ opened, onClose, tenantId, onAdded }: { opened: boolean; onClose: () => void; tenantId: string; onAdded: (email: string, pw: string | null) => void }) {
+function AddAdminModal({ opened, onClose, tenantId, onAdded }: { opened: boolean; onClose: () => void; tenantId: string; onAdded: (r: AccessResult) => void }) {
   const { t } = useTranslation();
   const form = useForm({ initialValues: { fullName: '', email: '' } });
   const add = useMutation({
-    mutationFn: (v: typeof form.values) => api.post<{ temporaryPassword: string | null }>(`/api/operator/tenants/${tenantId}/admins`, v),
-    onSuccess: (r) => { onAdded(form.values.email, r.temporaryPassword); form.reset(); onClose(); },
+    mutationFn: (v: typeof form.values) => api.post<{ setupLink: string | null }>(`/api/operator/tenants/${tenantId}/admins`, v),
+    onSuccess: (r) => { onAdded({ email: form.values.email, setupLink: r.setupLink }); form.reset(); onClose(); },
   });
   return (
     <Modal opened={opened} onClose={onClose} title={t('operator.addAdmin')}>
@@ -378,5 +380,46 @@ export function AuditTable({ rows, showTenant = false }: { rows: AuditRow[]; sho
         </Table.Tbody>
       </Table>
     </Table.ScrollContainer>
+  );
+}
+
+/** Danger zone: delete a property manager with all its data (test/demo data, or a manager with no financial records). */
+function DeleteCustomerCard({ tenantId, name }: { tenantId: string; name: string }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const notify = useNotify();
+  const [open, setOpen] = useState(false);
+  const [confirmName, setConfirmName] = useState('');
+  const del = useMutation({
+    mutationFn: () => api.del<{ removedLogins: number }>(`/api/operator/tenants/${tenantId}`, { confirmName }),
+    onSuccess: () => {
+      notify.ok(t('operator.deleted', { name }));
+      void qc.invalidateQueries({ queryKey: ['op-tenants'] });
+      navigate('/operator');
+    },
+  });
+  const matches = confirmName.trim().toLowerCase() === name.trim().toLowerCase();
+  return (
+    <Card withBorder style={{ borderColor: 'var(--mantine-color-red-4)' }}>
+      <Group justify="space-between" wrap="nowrap">
+        <div>
+          <Title order={4} c="red.8">{t('operator.dangerZone')}</Title>
+          <Text size="sm" c="dimmed">{t('operator.deleteHelp')}</Text>
+        </div>
+        <Button color="red" variant="light" onClick={() => { setConfirmName(''); del.reset(); setOpen(true); }}>{t('operator.deleteCustomer')}</Button>
+      </Group>
+      <Modal opened={open} onClose={() => setOpen(false)} title={t('operator.deleteCustomer')} centered>
+        <Stack>
+          <Text size="sm">{t('operator.deleteWarning', { name })}</Text>
+          <ErrorAlert error={del.error} />
+          <TextInput label={t('operator.deleteConfirmLabel', { name })} value={confirmName} onChange={(e) => setConfirmName(e.currentTarget.value)} data-autofocus />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+            <Button color="red" disabled={!matches} loading={del.isPending} onClick={() => del.mutate()}>{t('operator.deleteForever')}</Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </Card>
   );
 }

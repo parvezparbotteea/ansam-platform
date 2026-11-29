@@ -21,8 +21,50 @@ async function lookup(token: string): Promise<Invitation> {
   return inv;
 }
 
+async function setupUser(token: string) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw new HttpError(404, 'setup_link_invalid');
+  const u = await getDb().selectFrom('users').select(['id', 'email', 'full_name', 'status', 'setup_expires_at'])
+    .where('setup_token_hash', '=', sha256(token)).executeTakeFirst();
+  if (!u || u.status !== 'active') throw new HttpError(404, 'setup_link_invalid');
+  if (!u.setup_expires_at || u.setup_expires_at < new Date()) throw new HttpError(410, 'setup_link_expired');
+  return u;
+}
+
 export async function publicRoutes(app: FastifyInstance) {
   const limit = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+
+  // ---------------------------------------------------------------- staff: choose your password from the emailed link
+  app.get('/api/public/setup/:token', limit, async (req) => {
+    const { token } = parse(z.object({ token: z.string() }), req.params);
+    const u = await setupUser(token);
+    return { email: u.email, fullName: u.full_name };
+  });
+
+  app.post('/api/public/setup/:token', limit, async (req, reply) => {
+    const { token } = parse(z.object({ token: z.string() }), req.params);
+    const { password } = parse(z.object({ password: z.string().max(200) }), req.body);
+    const problem = passwordProblem(password);
+    if (problem) throw new HttpError(400, problem);
+    const u = await setupUser(token);
+    const sessionToken = randomToken();
+    const ip = clientIp(req);
+    await withScope({ userId: u.id }, async (trx) => {
+      const r = await trx.updateTable('users').set({
+        password_hash: await hashPassword(password), must_change_password: false, setup_token_hash: null, setup_expires_at: null,
+        failed_logins: 0, locked_until: null,
+      }).where('id', '=', u.id).where('setup_token_hash', '=', sha256(token)).executeTakeFirst();
+      if (Number(r.numUpdatedRows) === 0) throw new HttpError(404, 'setup_link_invalid');
+      const first = await trx.selectFrom('memberships as m').innerJoin('tenants as t', 't.id', 'm.tenant_id').select('m.tenant_id')
+        .where('m.user_id', '=', u.id).where('m.status', '=', 'active').where('t.status', '=', 'active').orderBy('t.name').executeTakeFirst();
+      await trx.insertInto('sessions').values({
+        token_hash: sha256(sessionToken), user_id: u.id, tenant_id: first?.tenant_id ?? null, ip,
+        user_agent: String(req.headers['user-agent'] ?? '').slice(0, 300), expires_at: new Date(Date.now() + config.SESSION_HOURS * 3600_000),
+      }).execute();
+      await audit(trx, { action: 'auth.password_set_from_link', userId: u.id, ip });
+    });
+    setSessionCookie(reply, sessionToken);
+    return { ok: true };
+  });
 
   app.get('/api/public/invitations/:token', limit, async (req) => {
     const { token } = parse(z.object({ token: z.string() }), req.params);

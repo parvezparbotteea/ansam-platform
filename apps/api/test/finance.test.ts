@@ -184,7 +184,7 @@ describe('roles and isolation', () => {
   it('read-only staff cannot prepare or issue calls', async () => {
     const add = await x.admin.post('/api/t/staff', { email: 'viewer.fin@test.local', fullName: 'Viewer', role: 'read_only' });
     const viewer = new Client(await getApp());
-    await viewer.firstSignIn('viewer.fin@test.local', add.body.temporaryPassword);
+    await viewer.setupFromLink(add.body.setupLink);
     expect((await viewer.get(`${base()}/calls`)).status).toBe(200);
     expect((await viewer.post(`${base()}/budgets/${budget}/calls`, { periodIndex: 2 })).status).toBe(403);
   });

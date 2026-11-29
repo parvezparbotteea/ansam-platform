@@ -34,6 +34,49 @@ export function invitationEmail(lang: Lang, p: { name: string; managerName: stri
   };
 }
 
+const ROLE_LABEL: Record<string, [string, string]> = {
+  manager_admin: ['administrator', 'administrateur'], property_officer: ['property officer', 'gestionnaire de propriété'],
+  accountant: ['accountant', 'comptable'], read_only: ['read-only user', 'utilisateur en lecture seule'], resident: ['resident', 'résident'],
+};
+
+/** Staff emails are bilingual (the person's language is not known yet). */
+export function staffInviteEmail(p: { name: string; managerName: string; role: string; url: string; days: number; reset: boolean }) {
+  const [en, fr] = ROLE_LABEL[p.role] ?? [p.role, p.role];
+  return {
+    subject: p.reset ? `${config.APP_NAME}: set a new password / définissez un nouveau mot de passe` : `${config.APP_NAME}: your access to ${p.managerName} / votre accès`,
+    ...layout({
+      heading: p.reset ? 'Set a new password · Nouveau mot de passe' : `Welcome · Bienvenue, ${p.name}`,
+      paragraphs: p.reset ? [
+        `Hello ${p.name}, your access to ${config.APP_NAME} was reset. Click the button to choose a new password, then set up two-step verification again.`,
+        `Bonjour ${p.name}, votre accès à ${config.APP_NAME} a été réinitialisé. Cliquez sur le bouton pour choisir un nouveau mot de passe, puis réactivez la vérification en deux étapes.`,
+        `This link is personal and valid for ${p.days} days. · Ce lien est personnel et valable ${p.days} jours.`,
+      ] : [
+        `You have been given access to ${config.APP_NAME} for ${p.managerName}, as ${en}. Click the button to choose your password, then set up two-step verification with an authenticator app (Google or Microsoft Authenticator).`,
+        `Vous avez reçu un accès à ${config.APP_NAME} pour ${p.managerName}, en tant que ${fr}. Cliquez sur le bouton pour choisir votre mot de passe, puis activez la vérification en deux étapes avec une application d’authentification.`,
+        `This link is personal and valid for ${p.days} days. · Ce lien est personnel et valable ${p.days} jours.`,
+      ],
+      button: { label: p.reset ? 'Choose a new password · Choisir un mot de passe' : 'Choose my password · Choisir mon mot de passe', url: p.url },
+      footer: `If you did not expect this email, ignore it. · Si vous n’attendiez pas cet e-mail, ignorez-le.`,
+    }),
+  };
+}
+
+export function staffAccessEmail(p: { name: string; managerName: string; role: string; url: string }) {
+  const [en, fr] = ROLE_LABEL[p.role] ?? [p.role, p.role];
+  return {
+    subject: `${config.APP_NAME}: access to ${p.managerName} / accès à ${p.managerName}`,
+    ...layout({
+      heading: `${p.managerName}`,
+      paragraphs: [
+        `Hello ${p.name}, you now also have access to ${p.managerName} as ${en}. Sign in with your usual email and password.`,
+        `Bonjour ${p.name}, vous avez désormais aussi accès à ${p.managerName} en tant que ${fr}. Connectez-vous avec votre e-mail et votre mot de passe habituels.`,
+      ],
+      button: { label: 'Sign in · Se connecter', url: p.url },
+      footer: `If you did not expect this email, ignore it. · Si vous n’attendiez pas cet e-mail, ignorez-le.`,
+    }),
+  };
+}
+
 export function formatRs(cents: number) {
   const neg = cents < 0;
   const abs = Math.abs(cents);

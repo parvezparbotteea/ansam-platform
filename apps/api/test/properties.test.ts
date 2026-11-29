@@ -162,7 +162,7 @@ describe('staff limited to some properties', () => {
     const m = staff.find((s: any) => s.email === 'scoped.officer@test.local');
     expect((await x.admin.call('PUT', `/api/t/staff/${m.id}/properties`, { allProperties: false, propertyIds: [propId] })).status).toBe(200);
     const officer = new Client(app);
-    await officer.firstSignIn('scoped.officer@test.local', add.body.temporaryPassword);
+    await officer.setupFromLink(add.body.setupLink);
 
     const list = (await officer.get('/api/t/properties')).body;
     expect(list.map((p: any) => p.id)).toEqual([propId]);
@@ -212,7 +212,8 @@ describe('billing and shared logins', () => {
     // Y adds X's admin as staff: the login is now shared
     const add = await y.admin.post('/api/t/staff', { email: x.email, fullName: 'Shared Person', role: 'read_only' });
     expect(add.status).toBe(200);
-    expect(add.body.temporaryPassword).toBeNull();
+    expect(add.body.setupLink).toBeNull();
+    expect(add.body.existingUser).toBe(true);
     const staff = (await y.admin.get('/api/t/staff')).body;
     const shared = staff.find((s: any) => s.email === x.email);
     const r = await y.admin.post(`/api/t/staff/${shared.id}/reset-access`);

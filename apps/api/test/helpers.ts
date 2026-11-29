@@ -25,7 +25,7 @@ export async function newTenant(name: string) {
   const email = `admin.${slug}@test.local`;
   const created = await withScope({ operator: true }, async (trx) => {
     const t = await trx.insertInto('tenants').values({ name }).returning('id').executeTakeFirstOrThrow();
-    const u = await findOrCreateUser(trx, email, `Admin ${name}`);
+    const u = await findOrCreateUser(trx, email, `Admin ${name}`, 'temporary');
     await addMembership(trx, t.id, u.userId, 'manager_admin');
     return { tenantId: t.id, temp: u.temporaryPassword! };
   });
@@ -56,6 +56,18 @@ export class Client {
   post(url: string, body?: unknown) { return this.call('POST', url, body ?? {}); }
   patch(url: string, body?: unknown) { return this.call('PATCH', url, body ?? {}); }
   put(url: string, body?: unknown) { return this.call('PUT', url, body ?? {}); }
+
+  /** First sign-in from the emailed link: choose a password → enrol 2FA. */
+  async setupFromLink(setupLink: string, password = 'Permanent-Pass-99') {
+    const token = new URL(setupLink).searchParams.get('token');
+    let r = await this.post(`/api/public/setup/${token}`, { password });
+    if (r.status !== 200) throw new Error(`setup failed ${r.status} ${JSON.stringify(r.body)}`);
+    r = await this.post('/api/auth/mfa/setup');
+    this.totpSecret = r.body.secret;
+    r = await this.post('/api/auth/mfa/enable', { code: authenticator.generate(this.totpSecret) });
+    if (r.status !== 200) throw new Error(`mfa enable failed ${JSON.stringify(r.body)}`);
+    return password;
+  }
 
   /** Full first sign-in: password → enrol 2FA → set a permanent password. */
   async firstSignIn(email: string, tempPassword: string, newPassword = 'Permanent-Pass-99') {
