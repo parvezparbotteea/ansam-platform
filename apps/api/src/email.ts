@@ -64,6 +64,12 @@ async function sendViaBrevo(to: string, subject: string, html: string, text: str
   }
 }
 
+/** example.com/.org/.net and the .example, .test, .invalid, .localhost top-level domains are reserved for tests. */
+export function isReservedAddress(email: string) {
+  const domain = email.split('@')[1]?.toLowerCase() ?? '';
+  return /(^|\.)example\.(com|org|net)$/.test(domain) || /\.(example|test|invalid|localhost)$/.test(domain);
+}
+
 /** Send up to `limit` pending emails. Returns how many were processed. */
 export async function processOutbox(limit = 20, log: (m: string) => void = console.log): Promise<number> {
   const db = getDb();
@@ -73,7 +79,11 @@ export async function processOutbox(limit = 20, log: (m: string) => void = conso
     let status: 'sent' | 'failed' | 'skipped';
     let error: string | null = null;
     let messageId: string | null = null;
-    if (!config.BREVO_API_KEY || !config.EMAIL_FROM) {
+    if (isReservedAddress(e.to_email)) {
+      // demo and test data use reserved domains (RFC 2606): never send, so bounces do not harm the sender reputation
+      status = 'skipped';
+      error = 'reserved test address (example/test domain): not sent';
+    } else if (!config.BREVO_API_KEY || !config.EMAIL_FROM) {
       status = 'skipped';
       error = 'email not configured (BREVO_API_KEY / EMAIL_FROM)';
       log(`[email not sent - not configured] to=${e.to_email} subject="${e.subject}"\n${e.text_body}`);

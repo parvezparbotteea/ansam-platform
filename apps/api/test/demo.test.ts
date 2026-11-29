@@ -41,6 +41,12 @@ describe('demo account (staging sales demos)', () => {
     expect((await c.get('/api/r/incidents')).body.length).toBe(1);
   });
 
+  it('never emails reserved test addresses (demo owners are @example.com)', async () => {
+    const { isReservedAddress } = await import('../src/email.js');
+    expect(['a@example.com', 'b@demo-syndic.example', 'c@test.local'.replace('.local', '.test'), 'd@sub.example.org'].every(isReservedAddress)).toBe(true);
+    expect(['parvez@digibreez.com', 'x@example.mu', 'y@gmail.com'].some(isReservedAddress)).toBe(false);
+  });
+
   it('a new demo closes the previous one', async () => {
     const again = await createDemo(operatorId, 'demo.manager@test.local', 'Demo Manager');
     const statuses = await withScope({ operator: true }, (trx) => trx.selectFrom('tenants').select(['id', 'status']).where('id', 'in', [demo.tenantId, again.tenantId]).execute());
