@@ -143,6 +143,15 @@ const en = {
     date: 'Date', description: 'Description', debit: 'Debit', credit: 'Credit',
     opening: 'Opening balance', openingHelp: 'Balance carried over from the previous syndic or tool on the start date (positive = owed by the owner, negative = in credit). Recorded once.',
   },
+  demo: {
+    button: 'Create demo account', title: 'Demo account for a sales demo',
+    intro: 'Creates "Demo Syndic Ltd" with a fictional 40-unit residence and a full year of activity: budget voted, 4 calls issued, payments, arrears, payments to confirm, incidents, documents, announcements. No email is sent. A previous demo account is closed.',
+    adminEmail: 'Email of the demo manager login', adminEmailHelp: 'An address you can use, e.g. yourname+demo@… (2FA will be set up at first sign-in)',
+    create: 'Create the demo', wait: 'Creating the demo data… about 20 seconds.', ready: 'The demo is ready. Copy these sign-in details now: they are shown only once.',
+    manager: 'Manager (staff) login', managerHelp: 'Temporary password: at first sign-in, set up 2FA and choose a password. Do it before the demo.',
+    resident: 'Resident login (owner of A-101, Anil Ramgoolam)', residentHelp: 'Use it on a phone to show the residents\' portal. No 2FA for residents.',
+    copyNow: 'These passwords will not be shown again.',
+  },
   payments: {
     toConfirm: 'Payments declared by residents, to confirm', nothingToConfirm: 'Nothing to confirm.', record: 'Record a payment',
     checkBank: 'Confirm only after checking the amount on the property\'s bank statement. Confirming issues a receipt and emails it to the resident.',
@@ -363,6 +372,15 @@ const fr: Dict = {
     charged: 'Appelé à ce jour', balance: 'Solde', totalDue: 'Total dû par les copropriétaires', statement: 'Relevé de compte', noEntries: 'Aucune écriture.',
     date: 'Date', description: 'Libellé', debit: 'Débit', credit: 'Crédit',
     opening: 'Solde d’ouverture', openingHelp: 'Solde repris de l’ancien syndic ou outil à la date de départ (positif = dû par le copropriétaire, négatif = créditeur). Saisi une seule fois.',
+  },
+  demo: {
+    button: 'Créer un compte de démonstration', title: 'Compte de démonstration commerciale',
+    intro: 'Crée « Demo Syndic Ltd » avec une résidence fictive de 40 lots et une année complète d’activité : budget voté, 4 appels émis, paiements, impayés, paiements à confirmer, incidents, documents, annonces. Aucun e-mail n’est envoyé. Le compte de démo précédent est clôturé.',
+    adminEmail: 'E-mail de l’identifiant gestionnaire de démo', adminEmailHelp: 'Une adresse que vous utilisez, ex. votrenom+demo@… (2FA à activer à la première connexion)',
+    create: 'Créer la démo', wait: 'Création des données de démonstration… environ 20 secondes.', ready: 'La démo est prête. Copiez ces identifiants maintenant : ils ne s’affichent qu’une fois.',
+    manager: 'Identifiant gestionnaire (équipe)', managerHelp: 'Mot de passe temporaire : à la première connexion, activez la 2FA et choisissez un mot de passe. À faire avant la démo.',
+    resident: 'Identifiant résident (propriétaire de A-101, Anil Ramgoolam)', residentHelp: 'À utiliser sur un téléphone pour montrer l’espace résidents. Pas de 2FA pour les résidents.',
+    copyNow: 'Ces mots de passe ne seront plus affichés.',
   },
   payments: {
     toConfirm: 'Paiements déclarés par les résidents, à confirmer', nothingToConfirm: 'Rien à confirmer.', record: 'Enregistrer un paiement',

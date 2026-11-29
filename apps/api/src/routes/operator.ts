@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { audit } from '../audit.js';
+import { config } from '../config.js';
+import { createDemo } from '../demo/seed.js';
 import { clientIp, HttpError, operatorTx, parse, requireOperator } from '../http.js';
 import { MODULE_CODES, MODULES } from '../modules.js';
 import { addMembership, findOrCreateUser, resetAccess } from './users.js';
@@ -161,6 +163,21 @@ export async function operatorRoutes(app: FastifyInstance) {
       await audit(trx, { action: 'operator.user_access_reset', userId: a.user.id, entityType: 'user', entityId: id, ip: clientIp(req), details: { email: u.email } });
       return { temporaryPassword: temp };
     });
+  });
+
+  // ---------------------------------------------------------------- demo account (staging only, DEMO_TOOLS=true)
+  app.get('/api/operator/demo', async (req) => {
+    requireOperator(req);
+    return { enabled: config.DEMO_TOOLS === 'true' };
+  });
+
+  app.post('/api/operator/demo', async (req) => {
+    const a = requireOperator(req);
+    if (config.DEMO_TOOLS !== 'true') throw new HttpError(404, 'not_found');
+    const body = parse(z.object({ adminEmail: z.string().trim().toLowerCase().email(), adminName: z.string().trim().min(2).max(120).default('Demo Manager') }), req.body);
+    const r = await createDemo(a.user.id, body.adminEmail, body.adminName);
+    await operatorTx(a, (trx) => audit(trx, { action: 'operator.demo_created', userId: a.user.id, tenantId: r.tenantId, entityType: 'tenant', entityId: r.tenantId, ip: clientIp(req), details: { adminEmail: body.adminEmail } }));
+    return r;
   });
 
   app.get('/api/operator/audit', async (req) => {

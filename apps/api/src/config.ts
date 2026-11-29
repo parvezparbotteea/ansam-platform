@@ -25,6 +25,8 @@ const schema = z.object({
   APP_NAME: z.string().default('Ansam'),
   // Email through Brevo's HTTP API (Railway blocks SMTP ports). Without a key, emails are logged, not sent.
   BREVO_API_KEY: z.string().optional(),
+  // Staging only: lets the Digital Breez console create a demo account with sample data.
+  DEMO_TOOLS: z.string().optional(),
   EMAIL_FROM: z.string().email().optional(),
   EMAIL_FROM_NAME: z.string().optional(),
   SESSION_HOURS: z.coerce.number().default(12),

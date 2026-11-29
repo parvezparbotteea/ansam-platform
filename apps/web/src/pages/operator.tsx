@@ -1,4 +1,4 @@
-import { Anchor, Badge, Button, Card, Group, Modal, NumberInput, SimpleGrid, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Badge, Button, Card, Code, Group, Modal, NumberInput, SimpleGrid, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -17,13 +17,19 @@ export function CustomersPage() {
   const list = useQuery({ queryKey: ['op-tenants'], queryFn: () => api.get<TenantRow[]>('/api/operator/tenants') });
   const [creating, setCreating] = useState(false);
   const [temp, setTemp] = useState<{ email: string; password: string | null } | null>(null);
+  const demoEnabled = useQuery({ queryKey: ['op-demo'], queryFn: () => api.get<{ enabled: boolean }>('/api/operator/demo') });
+  const [demoOpen, setDemoOpen] = useState(false);
 
   return (
     <Stack>
       <Group justify="space-between">
         <Title order={2}>{t('operator.customers')}</Title>
-        <Button onClick={() => setCreating(true)}>{t('operator.newCustomer')}</Button>
+        <Group>
+          {demoEnabled.data?.enabled && <Button variant="light" onClick={() => setDemoOpen(true)}>{t('demo.button')}</Button>}
+          <Button onClick={() => setCreating(true)}>{t('operator.newCustomer')}</Button>
+        </Group>
       </Group>
+      {demoOpen && <DemoModal onClose={() => setDemoOpen(false)} />}
       {list.isLoading ? <PageLoader /> : <ErrorAlert error={list.error} />}
       {list.data && (
         <Table.ScrollContainer minWidth={700}>
@@ -59,6 +65,53 @@ export function CustomersPage() {
       <NewCustomerModal opened={creating} onClose={() => setCreating(false)} onCreated={(email, password) => setTemp({ email, password })} />
       <TempPasswordModal value={temp} onClose={() => setTemp(null)} />
     </Stack>
+  );
+}
+
+interface DemoResult { tenantId: string; adminEmail: string; adminTemporaryPassword: string | null; residentEmail: string; residentPassword: string }
+
+function DemoModal({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [email, setEmail] = useState('');
+  const create = useMutation({
+    mutationFn: () => api.post<DemoResult>('/api/operator/demo', { adminEmail: email, adminName: 'Demo Manager' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['op-tenants'] }),
+  });
+  const r = create.data;
+  return (
+    <Modal opened onClose={onClose} title={t('demo.title')} size="lg">
+      {!r ? (
+        <Stack>
+          <Text size="sm">{t('demo.intro')}</Text>
+          <ErrorAlert error={create.error} />
+          <TextInput label={t('demo.adminEmail')} description={t('demo.adminEmailHelp')} type="email" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
+            <Button loading={create.isPending} disabled={!email.includes('@')} onClick={() => create.mutate()}>{t('demo.create')}</Button>
+          </Group>
+          {create.isPending && <Text size="xs" c="dimmed">{t('demo.wait')}</Text>}
+        </Stack>
+      ) : (
+        <Stack>
+          <Text size="sm">{t('demo.ready')}</Text>
+          <Card withBorder>
+            <Text fw={600}>{t('demo.manager')}</Text>
+            <Text size="sm">{r.adminEmail}</Text>
+            {r.adminTemporaryPassword ? <Code block>{r.adminTemporaryPassword}</Code> : <Text size="sm" c="dimmed">{t('operator.existingUser')}</Text>}
+            <Text size="xs" c="dimmed">{t('demo.managerHelp')}</Text>
+          </Card>
+          <Card withBorder>
+            <Text fw={600}>{t('demo.resident')}</Text>
+            <Text size="sm">{r.residentEmail}</Text>
+            <Code block>{r.residentPassword}</Code>
+            <Text size="xs" c="dimmed">{t('demo.residentHelp')}</Text>
+          </Card>
+          <Text size="xs" c="orange">{t('demo.copyNow')}</Text>
+          <Group justify="flex-end"><Button onClick={onClose}>{t('common.close')}</Button></Group>
+        </Stack>
+      )}
+    </Modal>
   );
 }
 

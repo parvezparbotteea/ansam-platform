@@ -16,6 +16,7 @@ export default defineConfig({
       APP_ORIGIN: 'http://localhost:5173',
       SUPERADMIN_EMAIL: 'sa@test.local',
       SUPERADMIN_PASSWORD: 'SuperAdmin-Test-1',
+      DEMO_TOOLS: 'true',
     },
   },
 });

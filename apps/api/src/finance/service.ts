@@ -129,7 +129,7 @@ export async function balanceOf(trx: Tx, unitId: string): Promise<number> {
 }
 
 /** Issue a draft call: posts the owner sub-ledger and emails each resident (BUD-06). */
-export async function issueCall(trx: Tx, opts: { tenantId: string; propertyId: string; callId: string; userId: string }) {
+export async function issueCall(trx: Tx, opts: { tenantId: string; propertyId: string; callId: string; userId: string; notify?: boolean; entryDate?: string }) {
   const call = await trx.selectFrom('calls').selectAll().where('id', '=', opts.callId).where('property_id', '=', opts.propertyId).forUpdate().executeTakeFirst();
   if (!call) throw new HttpError(404, 'not_found');
   if (call.status !== 'draft') throw new HttpError(409, 'call_not_draft');
@@ -148,7 +148,7 @@ export async function issueCall(trx: Tx, opts: { tenantId: string; propertyId: s
   const property = await trx.selectFrom('properties').selectAll().where('id', '=', opts.propertyId).executeTakeFirstOrThrow();
   const notices = await trx.selectFrom('call_notices as n').innerJoin('units as u', 'u.id', 'n.unit_id')
     .select(['n.id', 'n.unit_id', 'n.amount_cents', 'n.payment_reference', 'u.ref']).where('n.call_id', '=', call.id).execute();
-  const date = today();
+  const date = opts.entryDate ?? today();
   for (const n of notices) {
     const parts = await trx.selectFrom('call_lines').select(['component', sql<number>`sum(amount_cents)::bigint`.as('amount')])
       .where('notice_id', '=', n.id).groupBy('component').execute();
@@ -172,7 +172,7 @@ export async function issueCall(trx: Tx, opts: { tenantId: string; propertyId: s
   let emailed = 0;
   for (const n of notices) {
     const r = residents.find((x) => x.unit_id === n.unit_id);
-    if (!r?.email) continue;
+    if (!r?.email || opts.notify === false) continue;
     const mail = callEmail(r.language, {
       name: r.full_name, propertyName: property.name, title: call.title, unitRef: n.ref, amount: n.amount_cents,
       balance: await balanceOf(trx, n.unit_id), due: call.due_date, reference: n.payment_reference, pay, url: `${config.APP_ORIGIN}/r/account`,
