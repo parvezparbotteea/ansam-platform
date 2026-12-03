@@ -107,6 +107,25 @@ Without P1 you can still test, but residents cannot receive their invitation lin
 | H6 | Audit log (manager admin) | Every action above listed with who and when |
 | H7 | Wrong password 5 times on any staff account | Account locked 15 minutes |
 
+## I. Sprint 5 — bank import, keys, year-end, sale of a unit
+
+| # | Do | Expected |
+|---|---|---|
+| I1 | Keys & tantièmes → **New key** "ASC — Lift", total 100 → **Shares** → filter Building A → **Equal shares** → Save | Only building A units have shares; key shows balanced (100/100) |
+| I2 | Budget (draft) → set the "Lift maintenance" heading on the ASC key → approve → issue a call | Ground-floor/other-building units pay no lift share; A units pay it |
+| I3 | Make a CSV: header `Date,Description,Debit,Credit`, one credit line with A-1's notice reference (e.g. `FLAM A1-01`) and amount, one with unknown text, one debit line | — |
+| I4 | Payments → Bank statements → **Import a bank statement** (the CSV) | 2 credits read, debit ignored; A-1 line matched "Reference" and ticked |
+| I5 | Assign the unknown line to A-2 with the account list → **Record 2 receipts** | Two receipts, emailed; balances go down; lines show receipt numbers |
+| I6 | Import the same file again | "already imported" — no new lines, no duplicate receipts |
+| I7 | Resident declares "I have paid", then import a statement line with the same amount within 10 days | Matched "I have paid"; recording it confirms the declaration (no double receipt) |
+| I8 | Budget (approved, calls issued) → **Year-end adjustment** → enter actual per heading → **Calculate** | Called vs actual, difference; per-owner amount to pay or credit, by each heading's key |
+| I9 | **Post** the adjustment (notify on) | Accounts charged/credited; owners emailed; budget shows Closed |
+| I10 | **Cancel** the adjustment (reason) | Reversal entries; balances back; budget Approved again |
+| I11 | Owner accounts → a unit that owes → **Sale of the unit** → "kept by the seller", buyer with your `+owner2` email, invite ticked | Unit balance 0; seller balance listed in **Sales history** as Open; buyer invited |
+| I12 | Buyer registers and opens My account | Sees "Balance brought forward" from the sale date only — none of the seller's notices or receipts |
+| I13 | Sales history → **Edit** → Settled + note | Status Settled |
+| I14 | Another unit → sale "paid at the sale" (cheque, notary reference) | A receipt is recorded for the seller's balance; balance 0 |
+
 ---
 
 **Report:** for each ❌ note the step number, what you saw, and a screenshot. Send them to me in one message and I fix them in order of importance.
