@@ -4,6 +4,7 @@ import type { Tx } from '../db/pool.js';
 import { HttpError, parse, requireReady, tenantTx } from '../http.js';
 import { noticePdf, statement } from '../finance/service.js';
 import { sendDocument } from './documents.js';
+import { lastTransfer } from './transfers.js';
 import { sendPdf } from './finance.js';
 
 /**
@@ -86,10 +87,23 @@ export async function residentPortalRoutes(app: FastifyInstance) {
       const units = await myUnits(trx, a.user.id);
       const out = [];
       for (const u of units) {
-        const entries = await statement(trx, u.unit_id);
-        const notices = await trx.selectFrom('call_notices as n').innerJoin('calls as c', 'c.id', 'n.call_id')
+        // after a sale, the new owner sees the account from the transfer date, with the balance brought forward
+        const transfer = await lastTransfer(trx, u.unit_id);
+        const all = await statement(trx, u.unit_id);
+        let entries = all;
+        if (transfer) {
+          const before = all.filter((e) => e.entry_date <= transfer.transfer_date);
+          const carried = before.length ? before[before.length - 1]!.balance_cents : 0;
+          entries = [
+            { id: '0', entry_date: transfer.transfer_date, kind: 'opening', component: null, description: 'Solde reporté / Balance brought forward', amount_cents: carried, notice_id: null, payment_reference: null, balance_cents: carried },
+            ...all.filter((e) => e.entry_date > transfer.transfer_date),
+          ];
+        }
+        let nq = trx.selectFrom('call_notices as n').innerJoin('calls as c', 'c.id', 'n.call_id')
           .select(['n.id', 'n.amount_cents', 'n.payment_reference', 'c.title', 'c.due_date', 'c.number'])
-          .where('n.unit_id', '=', u.unit_id).where('c.status', '=', 'issued').orderBy('c.number', 'desc').limit(24).execute();
+          .where('n.unit_id', '=', u.unit_id).where('c.status', '=', 'issued');
+        if (transfer && transfer.settlement !== 'to_buyer') nq = nq.where('c.due_date', '>', transfer.transfer_date);
+        const notices = await nq.orderBy('c.number', 'desc').limit(24).execute();
         const property = await trx.selectFrom('properties').select(['bank_name', 'bank_account_name', 'bank_account_number', 'juice_number'])
           .where('id', '=', u.property_id).executeTakeFirstOrThrow();
         out.push({

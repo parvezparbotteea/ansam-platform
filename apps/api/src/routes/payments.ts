@@ -26,7 +26,7 @@ async function activeResident(trx: Tx, unitId: string) {
 }
 
 /** Email the receipt to the account's resident (PAY-08). */
-async function emailReceipt(trx: Tx, tenantId: string, paymentId: string) {
+export async function emailReceipt(trx: Tx, tenantId: string, paymentId: string) {
   const p = await trx.selectFrom('payments as p').innerJoin('units as u', 'u.id', 'p.unit_id').innerJoin('properties as pr', 'pr.id', 'p.property_id')
     .select(['p.id', 'p.unit_id', 'p.receipt_number', 'p.amount_cents', 'p.paid_on', 'u.ref', 'pr.name as property_name']).where('p.id', '=', paymentId).executeTakeFirstOrThrow();
   const r = await activeResident(trx, p.unit_id);
@@ -58,6 +58,9 @@ export async function receiptPdf(trx: Tx, paymentId: string, lang: 'en' | 'fr') 
     issuedOn: p.created_at.toISOString().slice(0, 10), reversed: p.status === 'reversed',
   });
 }
+
+/** Payments made after the unit's last transfer of ownership (or all, if never sold). */
+const paidSinceTransfer = sql<boolean>`not exists (select 1 from ownership_transfers t where t.unit_id = p.unit_id and t.transfer_date >= p.paid_on)`;
 
 export async function paymentRoutes(app: FastifyInstance) {
   // ---------------------------------------------------------------- staff: declarations to confirm (PAY-02)
@@ -264,10 +267,12 @@ export async function paymentRoutes(app: FastifyInstance) {
     return tenantTx({ user: a.user, tenantId: a.tenantId }, async (trx) => {
       const unitIds = (await trx.selectFrom('unit_residents').select('unit_id').where('user_id', '=', a.user.id).where('status', '=', 'active').execute()).map((r) => r.unit_id);
       if (!unitIds.length) throw new HttpError(403, 'no_units');
-      const declarations = await trx.selectFrom('payment_declarations').select(['id', 'unit_id', 'amount_cents', 'paid_on', 'method', 'reference', 'status', 'reject_reason', 'created_at'])
-        .where('unit_id', 'in', unitIds).orderBy('created_at', 'desc').limit(50).execute();
-      const receipts = await trx.selectFrom('payments').select(['id', 'unit_id', 'receipt_number', 'amount_cents', 'paid_on', 'method', 'status'])
-        .where('unit_id', 'in', unitIds).orderBy('paid_on', 'desc').limit(50).execute();
+      // after a sale, the previous owner's payments are not shown to the new owner
+      const declarations = await trx.selectFrom('payment_declarations as d').select(['d.id', 'd.unit_id', 'd.amount_cents', 'd.paid_on', 'd.method', 'd.reference', 'd.status', 'd.reject_reason', 'd.created_at'])
+        .where('d.unit_id', 'in', unitIds).where(({ not, exists, selectFrom }) => not(exists(selectFrom('ownership_transfers as t').select('t.id').whereRef('t.unit_id', '=', 'd.unit_id').where(sql<boolean>`t.created_at >= d.created_at`))))
+        .orderBy('d.created_at', 'desc').limit(50).execute();
+      const receipts = await trx.selectFrom('payments as p').select(['p.id', 'p.unit_id', 'p.receipt_number', 'p.amount_cents', 'p.paid_on', 'p.method', 'p.status'])
+        .where('p.unit_id', 'in', unitIds).where(paidSinceTransfer).orderBy('p.paid_on', 'desc').limit(50).execute();
       return { declarations, receipts };
     });
   });
@@ -278,7 +283,7 @@ export async function paymentRoutes(app: FastifyInstance) {
     const { payId } = parse(z.object({ payId: id }), req.params);
     return tenantTx({ user: a.user, tenantId: a.tenantId }, async (trx) => {
       const p = await trx.selectFrom('payments as p').innerJoin('unit_residents as r', (j) => j.onRef('r.unit_id', '=', 'p.unit_id').on('r.status', '=', 'active'))
-        .select(['p.id', 'p.receipt_number']).where('p.id', '=', payId).where('r.user_id', '=', a.user.id).executeTakeFirst();
+        .select(['p.id', 'p.receipt_number']).where('p.id', '=', payId).where('r.user_id', '=', a.user.id).where(paidSinceTransfer).executeTakeFirst();
       if (!p) throw new HttpError(404, 'not_found');
       return sendPdf(reply, await receiptPdf(trx, payId, a.user.locale), `receipt-${p.receipt_number}.pdf`);
     });

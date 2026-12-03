@@ -298,6 +298,8 @@ export interface LedgerEntriesTable {
   notice_id: string | null;
   reverses_entry_id: string | null;
   payment_id: string | null;
+  adjustment_id: string | null;
+  transfer_id: string | null;
   created_by: string | null;
   created_at: GenTimestamp;
 }
@@ -356,9 +358,92 @@ export interface PaymentsTable {
 
 export interface PaymentAllocationsTable {
   tenant_id: string;
-  payment_id: string;
+  /** exactly one source: a payment, or a credit ledger entry (year-end refund, seller's balance moved out) */
+  payment_id: string | null;
+  credit_entry_id: string | null;
   target_entry_id: string;
   amount_cents: number;
+}
+
+export interface BankStatementsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  file_name: string;
+  imported_by: string | null;
+  imported_at: GenTimestamp;
+  credits_count: Generated<number>;
+  skipped_count: Generated<number>;
+}
+
+export type BankLineStatus = 'unmatched' | 'matched' | 'recorded' | 'ignored';
+export type MatchReason = 'reference' | 'declaration' | 'unit_amount' | 'manual';
+
+export interface BankLinesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  statement_id: string;
+  line_no: number;
+  booked_on: DateCol;
+  description: string;
+  amount_cents: number;
+  fingerprint: string;
+  status: Generated<BankLineStatus>;
+  unit_id: string | null;
+  match_reason: MatchReason | null;
+  declaration_id: string | null;
+  possible_duplicate_payment_id: string | null;
+  payment_id: string | null;
+}
+
+export interface YearEndAdjustmentsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  budget_id: string;
+  entry_date: DateCol;
+  budget_cents: number;
+  actual_cents: number;
+  status: Generated<'posted' | 'cancelled'>;
+  note: string | null;
+  posted_by: string | null;
+  posted_at: GenTimestamp;
+  cancelled_at: Date | null;
+  cancel_reason: string | null;
+}
+
+export interface YearEndLinesTable {
+  tenant_id: string;
+  adjustment_id: string;
+  heading: string;
+  key_id: string;
+  budget_cents: number;
+  actual_cents: number;
+  position: Generated<number>;
+}
+
+export type Settlement = 'paid_at_sale' | 'to_buyer' | 'kept_by_seller';
+
+export interface OwnershipTransfersTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string;
+  transfer_date: DateCol;
+  seller_resident_id: string | null;
+  seller_name: string;
+  buyer_resident_id: string | null;
+  buyer_name: string;
+  balance_cents: number;
+  settlement: Settlement;
+  payment_id: string | null;
+  ledger_entry_id: string | null;
+  seller_status: 'open' | 'settled' | 'written_off' | null;
+  seller_note: string | null;
+  note: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
 }
 
 export interface RemindersTable {
@@ -467,6 +552,11 @@ export interface DB {
   payment_declarations: PaymentDeclarationsTable;
   payments: PaymentsTable;
   payment_allocations: PaymentAllocationsTable;
+  bank_statements: BankStatementsTable;
+  bank_lines: BankLinesTable;
+  year_end_adjustments: YearEndAdjustmentsTable;
+  year_end_lines: YearEndLinesTable;
+  ownership_transfers: OwnershipTransfersTable;
   reminders: RemindersTable;
   incidents: IncidentsTable;
   incident_updates: IncidentUpdatesTable;

@@ -29,21 +29,49 @@ export async function openItems(trx: Tx, unitId: string) {
  * so an advance payment automatically settles the next call.
  */
 export async function reallocateAccount(trx: Tx, tenantId: string, unitId: string) {
-  const payments = await trx.selectFrom('payments').select(['id', 'amount_cents'])
-    .where('unit_id', '=', unitId).where('status', '=', 'active').orderBy('paid_on').orderBy('receipt_number').execute();
-  if (payments.length) await trx.deleteFrom('payment_allocations').where('payment_id', 'in', payments.map((p) => p.id)).execute();
+  // every allocation of this account is rebuilt (allocations never cross accounts)
+  await trx.deleteFrom('payment_allocations')
+    .where('target_entry_id', 'in', trx.selectFrom('ledger_entries').select('id').where('unit_id', '=', unitId)).execute();
+  const sources = await creditSources(trx, unitId);
   const items = (await openItems(trx, unitId)).map((i) => ({ id: i.id, left: i.amount_cents }));
-  for (const p of payments) {
-    let left = p.amount_cents;
+  for (const s of sources) {
+    let left = s.amount;
     for (const item of items) {
       if (left === 0) break;
       if (item.left === 0) continue;
       const take = Math.min(left, item.left);
-      await trx.insertInto('payment_allocations').values({ tenant_id: tenantId, payment_id: p.id, target_entry_id: item.id, amount_cents: take }).execute();
+      await trx.insertInto('payment_allocations').values({
+        tenant_id: tenantId, payment_id: s.paymentId, credit_entry_id: s.creditEntryId, target_entry_id: item.id, amount_cents: take,
+      }).execute();
       item.left -= take;
       left -= take;
     }
   }
+}
+
+/**
+ * Credits of an account that settle debts, oldest first: active payments, and credit adjustments
+ * (year-end refund, seller's balance moved out) that were not reversed.
+ */
+async function creditSources(trx: Tx, unitId: string) {
+  const payments = await trx.selectFrom('payments').select(['id', 'amount_cents', 'paid_on', 'receipt_number'])
+    .where('unit_id', '=', unitId).where('status', '=', 'active').execute();
+  const credits = await trx.selectFrom('ledger_entries as e').select(['e.id', 'e.amount_cents', 'e.entry_date'])
+    .where('e.unit_id', '=', unitId).where('e.kind', 'in', ['adjustment', 'opening']).where('e.amount_cents', '<', 0)
+    .where((eb) => eb.not(eb.exists(eb.selectFrom('ledger_entries as r').select('r.id').whereRef('r.reverses_entry_id', '=', 'e.id'))))
+    .execute();
+  return [
+    ...payments.map((p) => ({ date: p.paid_on, order: p.receipt_number, amount: p.amount_cents, paymentId: p.id as string | null, creditEntryId: null as string | null })),
+    ...credits.map((c) => ({ date: c.entry_date, order: Number(c.id), amount: -c.amount_cents, paymentId: null, creditEntryId: c.id })),
+  ].sort((a, b) => (a.date === b.date ? a.order - b.order : a.date < b.date ? -1 : 1));
+}
+
+/** Credit of an account not yet used to settle a debt (advance payment, refund). */
+export async function unusedCredit(trx: Tx, unitId: string) {
+  const sources = await creditSources(trx, unitId);
+  const used = await trx.selectFrom('payment_allocations as a').innerJoin('ledger_entries as e', 'e.id', 'a.target_entry_id')
+    .select(sql<number>`coalesce(sum(a.amount_cents), 0)::bigint`.as('u')).where('e.unit_id', '=', unitId).executeTakeFirstOrThrow();
+  return sources.reduce((s, x) => s + x.amount, 0) - Number(used.u);
 }
 
 export interface NewPayment {
@@ -106,9 +134,7 @@ export async function ageing(trx: Tx, unitId: string, today = new Date().toISOSt
     buckets[b] += i.outstanding;
     if (days >= 0 && (!oldestDue || i.due < oldestDue)) oldestDue = i.due;
   }
-  const credit = await trx.selectFrom('payments as p')
-    .select(sql<number>`coalesce(sum(p.amount_cents - coalesce((select sum(a.amount_cents) from payment_allocations a where a.payment_id = p.id), 0)), 0)::bigint`.as('c'))
-    .where('p.unit_id', '=', unitId).where('p.status', '=', 'active').executeTakeFirstOrThrow();
+  const credit = await unusedCredit(trx, unitId);
   const overdue = buckets.d0_30 + buckets.d31_60 + buckets.d61_90 + buckets.d90_plus;
-  return { buckets, overdue, notDue: buckets.not_due, credit: Number(credit.c), oldestDue, daysOverdue: oldestDue ? daysBetween(oldestDue, today) : 0 };
+  return { buckets, overdue, notDue: buckets.not_due, credit, oldestDue, daysOverdue: oldestDue ? daysBetween(oldestDue, today) : 0 };
 }

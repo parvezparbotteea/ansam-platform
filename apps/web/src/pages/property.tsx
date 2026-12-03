@@ -403,6 +403,7 @@ function KeysTab({ propertyId, keys, canEdit }: { propertyId: string; keys: KeyR
   const notify = useNotify();
   const refresh = useInvalidateProperty(propertyId);
   const [editing, setEditing] = useState<KeyRow | 'new' | null>(null);
+  const [sharesOf, setSharesOf] = useState<KeyRow | null>(null);
   const form = useForm({ initialValues: { code: '', name: '', declaredTotal: 1000 as number | '' } });
   useEffect(() => {
     if (editing && editing !== 'new') form.setValues({ code: editing.code, name: editing.name, declaredTotal: editing.declaredTotal });
@@ -431,7 +432,7 @@ function KeysTab({ propertyId, keys, canEdit }: { propertyId: string; keys: KeyR
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t('property.keyCode')}</Table.Th><Table.Th>{t('common.name')}</Table.Th><Table.Th ta="right">{t('property.units')}</Table.Th>
-            <Table.Th ta="right">{t('property.allocated')}</Table.Th><Table.Th ta="right">{t('property.declaredTotal')}</Table.Th><Table.Th>{t('common.status')}</Table.Th>
+            <Table.Th ta="right">{t('property.allocated')}</Table.Th><Table.Th ta="right">{t('property.declaredTotal')}</Table.Th><Table.Th>{t('common.status')}</Table.Th><Table.Th />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -447,10 +448,16 @@ function KeysTab({ propertyId, keys, canEdit }: { propertyId: string; keys: KeyR
                   : k.balanced ? <Badge color="teal" variant="light">{t('property.balanced')}</Badge>
                     : <Badge color="orange" variant="light">{t('property.gap', { gap: k.declaredTotal - k.allocated })}</Badge>}
               </Table.Td>
+              <Table.Td ta="right">
+                {canEdit && k.status === 'active' && (
+                  <Button size="xs" variant="light" onClick={(e) => { e.stopPropagation(); setSharesOf(k); }}>{t('keys.editShares')}</Button>
+                )}
+              </Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>
       </Table>
+      {sharesOf && <KeySharesModal propertyId={propertyId} keyRow={sharesOf} general={keys.find((k) => k.isGeneral) ?? null} onClose={() => setSharesOf(null)} onSaved={() => { refresh(); setSharesOf(null); }} />}
       <Modal opened={!!editing} onClose={() => setEditing(null)} title={editing === 'new' ? t('property.newKey') : t('common.edit')}>
         <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
           <Stack>
@@ -473,6 +480,78 @@ function KeysTab({ propertyId, keys, canEdit }: { propertyId: string; keys: KeyR
         </form>
       </Modal>
     </Stack>
+  );
+}
+
+/** All the shares of one key in one screen, with quick fills (a building's units, a type of unit). */
+function KeySharesModal({ propertyId, keyRow, general, onClose, onSaved }: { propertyId: string; keyRow: KeyRow; general: KeyRow | null; onClose: () => void; onSaved: () => void }) {
+  const { t } = useTranslation();
+  const units = useQuery({ queryKey: ['units', propertyId], queryFn: () => api.get<Unit[]>(`/api/t/properties/${propertyId}/units`) });
+  const buildings = useQuery({ queryKey: ['buildings', propertyId], queryFn: () => api.get<Building[]>(`/api/t/properties/${propertyId}/buildings`) });
+  const [values, setValues] = useState<Record<string, number | ''>>({});
+  const [building, setBuilding] = useState<string | null>(null);
+  const [unitType, setUnitType] = useState<string | null>(null);
+  const [setTotal, setSetTotal] = useState(true);
+  const active = useMemo(() => (units.data ?? []).filter((u) => u.status === 'active'), [units.data]);
+  useEffect(() => {
+    if (units.data) setValues(Object.fromEntries(active.map((u) => [u.id, u.shares[keyRow.id] ?? ''])));
+  }, [units.data, active, keyRow.id]);
+  const inScope = (u: Unit) => (!building || u.building_id === building) && (!unitType || u.unit_type === unitType);
+  const fill = (f: (u: Unit) => number | '') => setValues((v) => ({ ...v, ...Object.fromEntries(active.filter(inScope).map((u) => [u.id, f(u)])) }));
+  const total = Object.values(values).reduce<number>((s, x) => s + (typeof x === 'number' ? x : 0), 0);
+  const save = useMutation({
+    mutationFn: () => api.put(`/api/t/properties/${propertyId}/keys/${keyRow.id}/shares`, {
+      shares: Object.fromEntries(Object.entries(values).filter(([, x]) => typeof x === 'number' && x > 0)),
+      ...(setTotal && total > 0 ? { declaredTotal: total } : {}),
+    }),
+    onSuccess: onSaved,
+  });
+  const declared = setTotal && total > 0 ? total : keyRow.declaredTotal;
+  return (
+    <Modal opened onClose={onClose} size="xl" title={t('keys.sharesTitle', { code: keyRow.code, name: keyRow.name })}>
+      {units.isLoading ? <PageLoader /> : (
+        <Stack>
+          <Text size="sm" c="dimmed">{t('keys.sharesHelp')}</Text>
+          <Card withBorder p="sm">
+            <Group align="end" gap="xs">
+              <Select size="xs" label={t('keys.scopeBuilding')} placeholder={t('keys.all')} clearable value={building} onChange={setBuilding}
+                data={(buildings.data ?? []).map((b) => ({ value: b.id, label: b.name }))} w={170} />
+              <Select size="xs" label={t('keys.scopeType')} placeholder={t('keys.all')} clearable value={unitType} onChange={setUnitType}
+                data={UNIT_TYPES.map((x) => ({ value: x, label: t(`unitTypes.${x}`) }))} w={150} />
+              {general && general.id !== keyRow.id && <Button size="xs" variant="light" onClick={() => fill((u) => u.shares[general.id] ?? '')}>{t('keys.copyGeneral')}</Button>}
+              <Button size="xs" variant="light" onClick={() => fill(() => 1)}>{t('keys.equal')}</Button>
+              <Button size="xs" variant="subtle" color="gray" onClick={() => fill(() => '')}>{t('keys.clear')}</Button>
+            </Group>
+            <Text size="xs" c="dimmed" mt={6}>{t('keys.scopeHelp', { n: active.filter(inScope).length })}</Text>
+          </Card>
+          <Table striped stickyHeader style={{ maxHeight: 380 }}>
+            <Table.Thead><Table.Tr><Table.Th>{t('property.unitRef')}</Table.Th><Table.Th>{t('property.building')}</Table.Th><Table.Th>{t('property.type')}</Table.Th><Table.Th ta="right">{t('keys.shares')}</Table.Th></Table.Tr></Table.Thead>
+            <Table.Tbody>
+              {active.map((u) => (
+                <Table.Tr key={u.id} style={{ opacity: inScope(u) ? 1 : 0.55 }}>
+                  <Table.Td ff="monospace">{u.ref}{u.attached_to_ref && <Text span size="xs" c="dimmed"> → {u.attached_to_ref}</Text>}</Table.Td>
+                  <Table.Td>{u.building_name ?? '—'}</Table.Td>
+                  <Table.Td>{t(`unitTypes.${u.unit_type}`)}</Table.Td>
+                  <Table.Td ta="right"><NumberInput size="xs" w={110} ml="auto" min={0} allowDecimal={false} value={values[u.id] ?? ''} onChange={(v) => setValues((s) => ({ ...s, [u.id]: typeof v === 'number' ? v : '' }))} /></Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+          <ErrorAlert error={save.error} />
+          <Group justify="space-between">
+            <Stack gap={2}>
+              <Text size="sm">{t('keys.totalLine', { total, units: Object.values(values).filter((x) => typeof x === 'number' && x > 0).length })}</Text>
+              <Checkbox size="xs" checked={setTotal} onChange={(e) => setSetTotal(e.currentTarget.checked)} label={t('keys.setDeclared')} />
+              {!setTotal && total !== keyRow.declaredTotal && <Text size="xs" c="orange">{t('keys.notBalanced', { declared: keyRow.declaredTotal })}</Text>}
+            </Stack>
+            <Group>
+              <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
+              <Button loading={save.isPending} disabled={total === 0 && declared === keyRow.declaredTotal && keyRow.allocated === 0} onClick={() => save.mutate()}>{t('common.save')}</Button>
+            </Group>
+          </Group>
+        </Stack>
+      )}
+    </Modal>
   );
 }
 

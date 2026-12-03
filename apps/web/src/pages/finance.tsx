@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError, formatRs } from '../api';
 import { ErrorAlert, PageLoader, useErrorText, useNotify } from '../ui';
+import { TransferModal, TransfersCard } from './transfers';
+import { YearEndCard } from './yearend';
 
 const toCents = (v: number | string) => Math.round(Number(v || 0) * 100);
 const toRupees = (c: number) => c / 100;
@@ -224,6 +226,9 @@ function BudgetEditor({ propertyId, budgetId, keys, canEdit, onOpenCall }: {
         )}
         {prepare.error && !(prepare.error instanceof ApiError && prepare.error.code === 'keys_not_balanced') && <Text c="red" size="sm" mt="xs">{errorText(prepare.error)}</Text>}
       </Card>
+      {(b.status === 'approved' || b.status === 'closed') && q.data.periods.some((p) => p.call?.status === 'issued') && (
+        <YearEndCard propertyId={propertyId} budgetId={budgetId} budgetStatus={b.status} budgetLines={q.data.lines} keys={keys} canEdit={canEdit} onChanged={refresh} />
+      )}
       {approving && <ApproveModal propertyId={propertyId} budgetId={budgetId} onClose={() => setApproving(false)} onDone={() => { setApproving(false); refresh(); }} beforeApprove={() => save.mutateAsync()} />}
     </Stack>
   );
@@ -385,6 +390,7 @@ export function AccountsTab({ propertyId, canEdit }: { propertyId: string; canEd
         </Table.Tbody>
         <Table.Tfoot><Table.Tr><Table.Th colSpan={3}>{t('accounts.totalDue')}</Table.Th><Table.Th ta="right">{formatRs(total)}</Table.Th></Table.Tr></Table.Tfoot>
       </Table>
+      <TransfersCard propertyId={propertyId} canEdit={canEdit} />
       {open && <StatementDrawer propertyId={propertyId} account={open} canEdit={canEdit} onClose={() => setOpen(null)} />}
     </Stack>
   );
@@ -401,10 +407,21 @@ function StatementDrawer({ propertyId, account, canEdit, onClose }: { propertyId
     onSuccess: () => { setOpening(''); void qc.invalidateQueries({ queryKey: ['statement', account.unit_id] }); void qc.invalidateQueries({ queryKey: ['accounts', propertyId] }); },
   });
   const hasOpening = q.data?.entries.some((e) => e.kind === 'opening');
+  const [selling, setSelling] = useState(false);
+  const afterTransfer = () => {
+    setSelling(false);
+    for (const k of ['statement', 'accounts', 'transfers', 'residents', 'payments', 'arrears']) void qc.invalidateQueries({ queryKey: [k] });
+  };
   return (
     <Drawer opened onClose={onClose} position="right" size="xl" title={`${t('accounts.statement')} — ${account.ref}${account.full_name ? ` · ${account.full_name}` : ''}`}>
       {!q.data ? <PageLoader /> : (
         <Stack>
+          {canEdit && (
+            <Group justify="flex-end">
+              <Button size="xs" variant="light" onClick={() => setSelling(true)}>{t('transfer.button')}</Button>
+            </Group>
+          )}
+          {selling && <TransferModal propertyId={propertyId} unitId={account.unit_id} onClose={() => setSelling(false)} onDone={afterTransfer} />}
           <StatementTable entries={q.data.entries} />
           {canEdit && !hasOpening && (
             <Card withBorder>

@@ -392,6 +392,49 @@ export async function propertyRoutes(app: FastifyInstance) {
     });
   });
 
+  // all the shares of one key at once (a special key: lifts of one building, parking, ...)
+  app.get('/api/t/properties/:id/keys/:kid/shares', async (req) => {
+    const a = requireTenant(req);
+    const { id: pid, kid } = parse(z.object({ id, kid: id }), req.params);
+    return tenantTx(a, async (trx) => {
+      await loadProperty(trx, a.membership, pid);
+      const k = await trx.selectFrom('apportionment_keys').select('id').where('id', '=', kid).where('property_id', '=', pid).executeTakeFirst();
+      if (!k) throw new HttpError(404, 'not_found');
+      const rows = await trx.selectFrom('unit_shares').select(['unit_id', 'shares']).where('key_id', '=', kid).execute();
+      return Object.fromEntries(rows.map((r) => [r.unit_id, r.shares]));
+    });
+  });
+
+  app.put('/api/t/properties/:id/keys/:kid/shares', async (req) => {
+    const a = requireTenant(req, EDITORS);
+    const { id: pid, kid } = parse(z.object({ id, kid: id }), req.params);
+    const body = parse(z.object({
+      shares: z.record(id, z.coerce.number().int().min(0).max(10_000_000)),
+      declaredTotal: z.coerce.number().int().min(1).max(10_000_000).optional(),
+    }), req.body);
+    return tenantTx(a, async (trx) => {
+      await loadProperty(trx, a.membership, pid);
+      const k = await trx.selectFrom('apportionment_keys').selectAll().where('id', '=', kid).where('property_id', '=', pid).executeTakeFirst();
+      if (!k) throw new HttpError(404, 'not_found');
+      const unitIds = Object.keys(body.shares);
+      if (unitIds.length) {
+        const found = await trx.selectFrom('units').select('id').where('property_id', '=', pid).where('id', 'in', unitIds).execute();
+        if (found.length !== unitIds.length) throw new HttpError(400, 'invalid_unit');
+      }
+      // a unit left out (or at 0) does not take part in this key
+      await trx.deleteFrom('unit_shares').where('key_id', '=', kid).execute();
+      const values = Object.entries(body.shares).filter(([, s]) => s > 0)
+        .map(([unitId, shares]) => ({ tenant_id: a.tenantId, key_id: kid, unit_id: unitId, shares }));
+      if (values.length) await trx.insertInto('unit_shares').values(values).execute();
+      if (body.declaredTotal) await trx.updateTable('apportionment_keys').set({ declared_total: body.declaredTotal }).where('id', '=', kid).execute();
+      await audit(trx, {
+        action: 'key.shares_set', tenantId: a.tenantId, userId: a.user.id, entityType: 'apportionment_key', entityId: kid, ip: clientIp(req),
+        details: { code: k.code, units: values.length, total: values.reduce((s, v) => s + v.shares, 0), declaredTotal: body.declaredTotal ?? k.declared_total },
+      });
+      return { units: values.length, total: values.reduce((s, v) => s + v.shares, 0) };
+    });
+  });
+
   // ---------------------------------------------------------------- Excel import (PRO-12)
   app.get('/api/t/import-template', async (req, reply) => {
     requireTenant(req);

@@ -38,7 +38,7 @@ export function residentStatus(r: { email: string | null; user_id: string | null
 }
 
 /** Remove a resident's login link; disable the resident membership when no unit is left. */
-async function unlinkLogin(trx: Tx, tenantId: string, residentId: string, userId: string) {
+export async function unlinkLogin(trx: Tx, tenantId: string, residentId: string, userId: string) {
   await trx.updateTable('unit_residents').set({ user_id: null, registered_at: null, invite_token_hash: null })
     .where('id', '=', residentId).execute();
   const left = await trx.selectFrom('unit_residents').select('id')

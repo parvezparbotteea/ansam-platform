@@ -23,7 +23,7 @@ export async function budgetTotals(trx: Tx, budgetId: string) {
 }
 
 /** Active tantièmes per key for active units of the property. */
-async function sharesByKey(trx: Tx, propertyId: string) {
+export async function sharesByKey(trx: Tx, propertyId: string) {
   const rows = await trx.selectFrom('unit_shares as s').innerJoin('units as u', 'u.id', 's.unit_id')
     .select(['s.key_id', 's.unit_id', 's.shares']).where('u.property_id', '=', propertyId).where('u.status', '=', 'active').execute();
   const map = new Map<string, { unitId: string; shares: number }[]>();
@@ -65,7 +65,7 @@ export async function computeBudgetCall(trx: Tx, propertyId: string, budgetId: s
 }
 
 /** Group lines by account: an attached parking/store room is billed to its main unit. */
-async function groupByAccount(trx: Tx, propertyId: string, lines: CallLine[]) {
+export async function groupByAccount(trx: Tx, propertyId: string, lines: CallLine[]) {
   const units = await trx.selectFrom('units').select(['id', 'ref', 'attached_to_unit_id']).where('property_id', '=', propertyId).execute();
   const byId = new Map(units.map((u) => [u.id, u]));
   const accounts = new Map<string, CallLine[]>();

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, formatDate, formatRs } from '../api';
 import { ErrorAlert, PageLoader, useNotify } from '../ui';
+import { BankStatementsCard } from './bank';
 import { fmtDate } from './finance';
 import { readBase64 } from './property-people';
 
@@ -91,6 +92,8 @@ export function PaymentsTab({ propertyId, canEdit }: { propertyId: string; canEd
         )}
         <Text size="xs" c="dimmed" mt="xs">{t('payments.checkBank')}</Text>
       </Card>
+
+      <BankStatementsCard propertyId={propertyId} canEdit={canEdit} />
 
       <Card withBorder>
         <Title order={5} mb="xs">{t('payments.receipts')}</Title>

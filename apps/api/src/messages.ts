@@ -254,3 +254,27 @@ export function announcementEmail(lang: Lang, p: { name: string; propertyName: s
     }),
   };
 }
+
+export function yearEndEmail(lang: Lang, p: { name: string; propertyName: string; unitRef: string; label: string; amount: number; balance: number; url: string }) {
+  const fr = lang === 'fr';
+  const owe = p.amount > 0;
+  return {
+    subject: fr ? `${p.propertyName} : régularisation des charges ${p.label}` : `${p.propertyName}: year-end adjustment ${p.label}`,
+    ...layout({
+      heading: fr ? `Régularisation des charges ${p.label}` : `Year-end adjustment ${p.label}`,
+      paragraphs: fr ? [
+        `Bonjour ${p.name},`,
+        `Les comptes de l’exercice ${p.label} sont arrêtés. Les dépenses réelles ont été comparées aux appels de fonds versés pour le lot ${p.unitRef}.`,
+        owe ? `Complément à payer : ${formatRs(p.amount)}.` : `Trop-perçu porté au crédit de votre compte : ${formatRs(-p.amount)}. Il sera déduit de vos prochains appels.`,
+        p.balance > 0 ? `Nouveau solde dû : ${formatRs(p.balance)}.` : p.balance < 0 ? `Votre compte est créditeur de ${formatRs(-p.balance)}.` : 'Votre compte est à jour.',
+      ] : [
+        `Hello ${p.name},`,
+        `The accounts of the ${p.label} year are closed. The actual expenses were compared with the calls for funds for unit ${p.unitRef}.`,
+        owe ? `Additional amount to pay: ${formatRs(p.amount)}.` : `Over-payment credited to your account: ${formatRs(-p.amount)}. It will be deducted from your next calls.`,
+        p.balance > 0 ? `New balance due: ${formatRs(p.balance)}.` : p.balance < 0 ? `Your account is in credit by ${formatRs(-p.balance)}.` : 'Your account is up to date.',
+      ],
+      button: { label: fr ? 'Voir mon compte' : 'View my account', url: p.url },
+      footer: fr ? `Régularisation de la copropriété ${p.propertyName}.` : `Year-end adjustment for ${p.propertyName}.`,
+    }),
+  };
+}
