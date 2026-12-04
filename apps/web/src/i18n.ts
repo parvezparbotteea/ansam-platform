@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { meetingsEn, meetingsFr } from './i18n-meetings';
 
 const en = {
   app: { name: 'Ansam', tagline: 'Property management, together' },
@@ -743,8 +744,15 @@ const fr: Dict = {
   },
 };
 
+/** Adds the general-meetings texts (kept in their own file) to a dictionary. */
+function withMeetings<D extends Record<string, unknown>>(base: D, extra: typeof meetingsEn) {
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(extra)) out[k] = { ...(out[k] as object | undefined), ...v };
+  return out;
+}
+
 i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, fr: { translation: fr } },
+  resources: { en: { translation: withMeetings(en, meetingsEn) }, fr: { translation: withMeetings(fr, meetingsFr) } },
   lng: localStorage.getItem('lang') ?? 'en',
   fallbackLng: 'en',
   interpolation: { escapeValue: false },

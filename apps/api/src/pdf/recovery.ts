@@ -8,7 +8,7 @@ const GREY = '#5f6b7a';
 const L = 50;
 const W = 495;
 
-function start(title: string, author: string) {
+export function start(title: string, author: string) {
   const doc = new PDFDocument({ size: 'A4', margin: L, info: { Title: title, Author: author, Creator: config.APP_NAME } });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
@@ -16,14 +16,14 @@ function start(title: string, author: string) {
   return { doc, done };
 }
 
-function header(doc: PDFKit.PDFDocument, managerName: string, propertyName: string) {
+export function header(doc: PDFKit.PDFDocument, managerName: string, propertyName: string) {
   doc.fillColor(GREEN).font('Helvetica-Bold').fontSize(15).text(managerName, L, 46);
   doc.fillColor(GREY).font('Helvetica').fontSize(9).text(propertyName, L, 66);
   doc.moveTo(L, 84).lineTo(L + W, 84).strokeColor('#d0d7de').stroke();
 }
 
 /** Small footer at the bottom of the page, without starting a new page. */
-function footer(doc: PDFKit.PDFDocument) {
+export function footer(doc: PDFKit.PDFDocument) {
   doc.page.margins.bottom = 0;
   doc.fillColor(GREY).font('Helvetica').fontSize(7.5).text(config.APP_NAME, L, 812, { width: W, align: 'center', lineBreak: false });
 }

@@ -88,6 +88,13 @@ export interface PropertiesTable {
   arrears_warning_pct: Generated<number>;
   arrears_alert_level: Generated<'ok' | 'warning' | 'critical'>;
   arrears_alert_at: Date | null;
+  remote_voting_enabled: Generated<boolean>;
+  remote_voting_basis: string | null;
+  remote_voting_basis_on: DateCol | null;
+  notice_days: Generated<number>;
+  proxy_max: Generated<number>;
+  proxy_free_pct: Generated<number>;
+  vote_suspension_days: Generated<number>;
   created_at: GenTimestamp;
   updated_at: GenTimestamp;
 }
@@ -643,6 +650,127 @@ export interface AuditEventsTable {
   hash: Generated<string | null>;
 }
 
+export type Majority = 'none' | 'simple' | 'absolute' | 'double' | 'unanimity';
+export type VoteChoice = 'for' | 'against' | 'abstain';
+export type Attendance = 'absent' | 'present' | 'represented' | 'remote';
+
+export interface MeetingsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  number: number;
+  kind: Generated<'ordinary' | 'extraordinary'>;
+  title: string;
+  starts_at: Timestamp;
+  location: string | null;
+  video_url: string | null;
+  remote_voting: Generated<boolean>;
+  remote_cutoff_at: Timestamp | null;
+  status: Generated<'draft' | 'convened' | 'in_progress' | 'closed' | 'cancelled'>;
+  convened_at: Timestamp | null;
+  opened_at: Timestamp | null;
+  closed_at: Timestamp | null;
+  chair_name: string | null;
+  secretary_name: string | null;
+  scrutineers: string | null;
+  minutes_notes: string | null;
+  minutes_document_id: string | null;
+  cancel_reason: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface MeetingItemsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  meeting_id: string;
+  position: number;
+  title: string;
+  body: string | null;
+  majority: Generated<Majority>;
+  key_id: string | null;
+  status: Generated<'pending' | 'adopted' | 'rejected' | 'second_vote' | 'not_voted'>;
+  amended: Generated<boolean>;
+  amended_text: string | null;
+  result1: ColumnType<unknown, string | null, string | null> | null;
+  result2: ColumnType<unknown, string | null, string | null> | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface MeetingDocumentsTable {
+  meeting_id: string;
+  document_id: string;
+  tenant_id: string;
+}
+
+export interface MeetingVotersTable {
+  id: Generated<string>;
+  tenant_id: string;
+  meeting_id: string;
+  unit_id: string;
+  resident_id: string | null;
+  name: string;
+  email: string | null;
+  language: Generated<'en' | 'fr'>;
+  postal_address: string | null;
+  weight: Generated<number>;
+  suspended: Generated<boolean>;
+  suspended_reason: string | null;
+  suspension_override: string | null;
+  notice_channel: 'email' | 'post' | 'hand' | null;
+  notice_sent_at: Timestamp | null;
+  notice_ref: string | null;
+  notice_ack_at: Timestamp | null;
+  attendance: Generated<Attendance>;
+  notified_at: Timestamp | null;
+  notified_channel: string | null;
+  created_at: GenTimestamp;
+}
+
+export interface MeetingProxiesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  meeting_id: string;
+  grantor_id: string;
+  holder_voter_id: string | null;
+  holder_name: string;
+  instructions: ColumnType<Record<string, VoteChoice>, string | undefined, string>;
+  source: 'portal' | 'paper';
+  status: Generated<'active' | 'revoked'>;
+  created_by: string | null;
+  created_at: GenTimestamp;
+  revoked_at: Timestamp | null;
+}
+
+export interface MeetingVotesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  meeting_id: string;
+  item_id: string;
+  voter_id: string;
+  round: Generated<number>;
+  choice: VoteChoice;
+  source: 'remote' | 'proxy' | 'room';
+  receipt_code: string | null;
+  time_zone: string | null;
+  cast_by: string | null;
+  cast_at: GenTimestamp;
+}
+
+export interface MeetingCodesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  voter_id: string;
+  user_id: string;
+  code_hash: string;
+  expires_at: Timestamp;
+  attempts: Generated<number>;
+  used_at: Timestamp | null;
+  created_at: GenTimestamp;
+}
+
 export interface DB {
   users: UsersTable;
   tenants: TenantsTable;
@@ -680,6 +808,13 @@ export interface DB {
   payment_plans: PaymentPlansTable;
   payment_plan_instalments: PaymentPlanInstalmentsTable;
   etats_dates: EtatsDatesTable;
+  meetings: MeetingsTable;
+  meeting_items: MeetingItemsTable;
+  meeting_documents: MeetingDocumentsTable;
+  meeting_voters: MeetingVotersTable;
+  meeting_proxies: MeetingProxiesTable;
+  meeting_votes: MeetingVotesTable;
+  meeting_codes: MeetingCodesTable;
   reminders: RemindersTable;
   incidents: IncidentsTable;
   incident_updates: IncidentUpdatesTable;

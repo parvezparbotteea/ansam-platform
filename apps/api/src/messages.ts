@@ -340,3 +340,114 @@ export function arrearsAlertEmail(p: { propertyName: string; level: 'warning' | 
     }),
   };
 }
+
+// ---------------------------------------------------------------- general meetings (S7–S8)
+export interface AgendaLine { position: number; title: string; majority: string }
+
+export function meetingNoticeEmail(lang: Lang, p: {
+  name: string; propertyName: string; managerName: string; number: number; kind: 'ordinary' | 'extraordinary'; when: string; location: string | null; videoUrl: string | null;
+  agenda: AgendaLine[]; remoteUntil: string | null; documents: number; suspended: string | null; url: string;
+}) {
+  const fr = lang === 'fr';
+  const kind = fr ? (p.kind === 'ordinary' ? 'assemblée générale ordinaire' : 'assemblée générale extraordinaire') : (p.kind === 'ordinary' ? 'ordinary general meeting' : 'extraordinary general meeting');
+  const agenda = p.agenda.map((a) => `${a.position}. ${a.title}${a.majority ? ` (${a.majority})` : ''}`).join('\n');
+  return {
+    subject: fr ? `${p.propertyName} : convocation à l'${kind} n° ${p.number}` : `${p.propertyName}: notice of ${kind} no. ${p.number}`,
+    ...layout({
+      heading: fr ? `Convocation — ${kind}` : `Notice of meeting — ${kind}`,
+      paragraphs: [
+        fr ? `Madame, Monsieur ${p.name},` : `Dear ${p.name},`,
+        fr ? `En qualité de syndic, ${p.managerName} vous convoque à l'${kind} des copropriétaires de ${p.propertyName}, qui se tiendra le ${p.when}${p.location ? `, ${p.location}` : ''}.`
+          : `As managing agent, ${p.managerName} convenes you to the ${kind} of the co-owners of ${p.propertyName}, to be held on ${p.when}${p.location ? `, ${p.location}` : ''}.`,
+        ...(p.videoUrl ? [fr ? `Lien de la réunion : ${p.videoUrl}` : `Meeting link: ${p.videoUrl}`] : []),
+        `${fr ? 'Ordre du jour' : 'Agenda'} :\n${agenda}`,
+        p.remoteUntil
+          ? (fr ? `Vous pouvez voter à distance dans votre espace résidents jusqu'au ${p.remoteUntil}, ou donner un pouvoir à la personne de votre choix. Un code à usage unique vous sera envoyé pour confirmer.`
+            : `You can vote remotely in your residents' portal until ${p.remoteUntil}, or give a proxy to the person of your choice. A one-time code is sent to you to confirm.`)
+          : (fr ? 'Si vous ne pouvez pas être présent, vous pouvez donner un pouvoir à la personne de votre choix dans votre espace résidents ou sur papier.'
+            : 'If you cannot attend, you can give a proxy to the person of your choice in your residents\' portal or on paper.'),
+        ...(p.documents ? [fr ? `Les documents de l'assemblée (${p.documents}) sont disponibles dans votre espace résidents.` : `The meeting documents (${p.documents}) are in your residents' portal.`] : []),
+        ...(p.suspended ? [fr ? `Important : vos droits de vote sont suspendus en raison d'un arriéré de plus d'un an (${p.suspended}). Ils seront rétablis si la somme est réglée avant l'assemblée.`
+          : `Important: your voting rights are suspended because of arrears of more than one year (${p.suspended}). They are restored if the amount is paid before the meeting.`] : []),
+        fr ? 'Merci de confirmer la réception de cette convocation dans votre espace résidents.' : 'Please confirm receipt of this notice in your residents\' portal.',
+      ],
+      button: { label: fr ? 'Voir la convocation' : 'View the notice', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}
+
+export function meetingCodeEmail(lang: Lang, p: { name: string; propertyName: string; number: number; code: string; purpose: 'ballot' | 'proxy' }) {
+  const fr = lang === 'fr';
+  const what = p.purpose === 'ballot' ? (fr ? 'votre vote à distance' : 'your remote vote') : (fr ? 'votre pouvoir' : 'your proxy');
+  return {
+    subject: fr ? `${p.propertyName} : code de confirmation ${p.code}` : `${p.propertyName}: confirmation code ${p.code}`,
+    ...layout({
+      heading: fr ? 'Votre code de confirmation' : 'Your confirmation code',
+      paragraphs: [
+        fr ? `Bonjour ${p.name},` : `Hello ${p.name},`,
+        fr ? `Voici le code pour confirmer ${what} pour l'assemblée générale n° ${p.number} :` : `Here is the code to confirm ${what} for general meeting no. ${p.number}:`,
+        p.code,
+        fr ? 'Il est valable 15 minutes. Si vous n\'avez rien demandé, ignorez ce message.' : 'It is valid for 15 minutes. If you did not ask for it, ignore this message.',
+      ],
+      footer: p.propertyName,
+    }),
+  };
+}
+
+export function ballotReceiptEmail(lang: Lang, p: { name: string; propertyName: string; unitRef: string; number: number; receipt: string; castAt: string; until: string; lines: string[]; url: string }) {
+  const fr = lang === 'fr';
+  return {
+    subject: fr ? `${p.propertyName} : accusé de réception de votre vote (AG n° ${p.number})` : `${p.propertyName}: receipt for your vote (meeting no. ${p.number})`,
+    ...layout({
+      heading: fr ? 'Votre vote a été enregistré' : 'Your vote has been recorded',
+      paragraphs: [
+        fr ? `Bonjour ${p.name},` : `Hello ${p.name},`,
+        fr ? `Votre vote à distance pour le lot ${p.unitRef} a été enregistré le ${p.castAt}. Numéro de reçu : ${p.receipt}.` : `Your remote vote for unit ${p.unitRef} was recorded on ${p.castAt}. Receipt number: ${p.receipt}.`,
+        p.lines.join('\n'),
+        fr ? `Vous pouvez le modifier jusqu'au ${p.until}. Il sera compté dans le procès-verbal de l'assemblée.` : `You can change it until ${p.until}. It will be counted in the minutes of the meeting.`,
+      ],
+      button: { label: fr ? 'Voir mon vote' : 'View my vote', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}
+
+export function proxyConfirmEmail(lang: Lang, p: { name: string; propertyName: string; unitRef: string; number: number; holder: string; lines: string[]; url: string }) {
+  const fr = lang === 'fr';
+  return {
+    subject: fr ? `${p.propertyName} : votre pouvoir pour l'AG n° ${p.number}` : `${p.propertyName}: your proxy for meeting no. ${p.number}`,
+    ...layout({
+      heading: fr ? 'Votre pouvoir a été enregistré' : 'Your proxy has been recorded',
+      paragraphs: [
+        fr ? `Bonjour ${p.name},` : `Hello ${p.name},`,
+        fr ? `Pour le lot ${p.unitRef}, vous avez donné pouvoir à ${p.holder}.` : `For unit ${p.unitRef}, you gave your proxy to ${p.holder}.`,
+        ...(p.lines.length ? [`${fr ? 'Consignes de vote' : 'Voting instructions'} :\n${p.lines.join('\n')}`] : [fr ? 'Sans consigne de vote : votre mandataire vote librement.' : 'No voting instructions: your proxy holder votes freely.']),
+        fr ? 'Vous pouvez le révoquer dans votre espace résidents avant l\'assemblée.' : 'You can revoke it in your residents\' portal before the meeting.',
+      ],
+      button: { label: fr ? 'Voir l\'assemblée' : 'View the meeting', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}
+
+export function decisionsEmail(lang: Lang, p: { name: string; propertyName: string; number: number; heldOn: string; reason: 'absent' | 'opposing'; lines: string[]; url: string }) {
+  const fr = lang === 'fr';
+  return {
+    subject: fr ? `${p.propertyName} : notification des décisions de l'AG n° ${p.number}` : `${p.propertyName}: notification of the decisions of meeting no. ${p.number}`,
+    ...layout({
+      heading: fr ? 'Notification des décisions de l\'assemblée générale' : 'Notification of the general meeting\'s decisions',
+      paragraphs: [
+        fr ? `Madame, Monsieur ${p.name},` : `Dear ${p.name},`,
+        fr ? `L'assemblée générale du ${p.heldOn} a pris les décisions suivantes. Vous recevez cette notification car vous étiez ${p.reason === 'absent' ? 'absent(e) et non représenté(e)' : 'opposant(e) à au moins une décision'}.`
+          : `The general meeting of ${p.heldOn} took the decisions below. You receive this notification because you were ${p.reason === 'absent' ? 'absent and not represented' : 'opposed to at least one decision'}.`,
+        p.lines.join('\n'),
+        fr ? 'Les actions en contestation des décisions de l\'assemblée générale doivent, à peine de déchéance, être introduites par les copropriétaires opposants ou défaillants dans un délai de deux mois à compter de la notification du procès-verbal (art. 664-114, al. 2 du Code Civil).'
+          : 'Under art. 664-114 para. 2 of the Civil Code, co-owners who were opposing or absent must bring any action challenging the decisions of the general meeting within two months of the notification of the minutes, failing which they lose that right.',
+        fr ? 'Le procès-verbal complet est disponible dans votre espace résidents.' : 'The full minutes are in your residents\' portal.',
+      ],
+      button: { label: fr ? 'Lire le procès-verbal' : 'Read the minutes', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}

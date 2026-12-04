@@ -18,6 +18,7 @@ import { bankRoutes } from './routes/bank.js';
 import { yearEndRoutes } from './routes/yearend.js';
 import { transferRoutes } from './routes/transfers.js';
 import { recoveryRoutes } from './routes/recovery.js';
+import { meetingRoutes } from './routes/meetings.js';
 import { reportRoutes } from './routes/reports.js';
 import { propertyRoutes } from './routes/properties.js';
 import { publicRoutes } from './routes/public.js';
@@ -93,6 +94,7 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
   await app.register(yearEndRoutes);
   await app.register(transferRoutes);
   await app.register(recoveryRoutes);
+  await app.register(meetingRoutes);
   await app.register(incidentRoutes);
   await app.register(reportRoutes);
 

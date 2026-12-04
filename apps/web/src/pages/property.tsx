@@ -11,6 +11,7 @@ import { api, type Me } from '../api';
 import { ErrorAlert, PageLoader, StatusBadge, useNotify } from '../ui';
 import { AccountsTab, FinanceTab } from './finance';
 import { ArrearsTab, IncidentsTab, PaymentsTab } from './operations';
+import { MeetingsTab } from './meetings';
 import { AnnouncementsTab, DocumentsTab, ResidentsTab } from './property-people';
 
 export const UNIT_TYPES = ['apartment', 'villa', 'shop', 'office', 'parking', 'storage', 'plot', 'other'] as const;
@@ -77,6 +78,7 @@ export function PropertyDetailPage({ me }: { me: Me }) {
           <Tabs.Tab value="accounts">{t('property.tabAccounts')}</Tabs.Tab>
           <Tabs.Tab value="payments">{t('property.tabPayments')}</Tabs.Tab>
           <Tabs.Tab value="arrears">{t('property.tabArrears')}</Tabs.Tab>
+          <Tabs.Tab value="meetings">{t('portal.meetings')}</Tabs.Tab>
           <Tabs.Tab value="incidents">{t('property.tabIncidents')}</Tabs.Tab>
           <Tabs.Tab value="residents">{t('property.tabResidents')}</Tabs.Tab>
           <Tabs.Tab value="documents">{t('property.tabDocuments')}</Tabs.Tab>
@@ -87,6 +89,7 @@ export function PropertyDetailPage({ me }: { me: Me }) {
         <Tabs.Panel value="accounts" pt="md">{tab === 'accounts' && <AccountsTab propertyId={property.id} canEdit={me.role === 'manager_admin' || me.role === 'accountant'} />}</Tabs.Panel>
         <Tabs.Panel value="payments" pt="md">{tab === 'payments' && <PaymentsTab propertyId={property.id} canEdit={canFinance} />}</Tabs.Panel>
         <Tabs.Panel value="arrears" pt="md">{tab === 'arrears' && <ArrearsTab propertyId={property.id} canEdit={canFinance} role={me.role ?? ''} />}</Tabs.Panel>
+        <Tabs.Panel value="meetings" pt="md">{tab === 'meetings' && <MeetingsTab propertyId={property.id} role={me.role ?? ''} />}</Tabs.Panel>
         <Tabs.Panel value="incidents" pt="md">{tab === 'incidents' && <IncidentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="residents" pt="md">{tab === 'residents' && <ResidentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="documents" pt="md">{tab === 'documents' && <DocumentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>

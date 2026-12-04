@@ -13,6 +13,7 @@ import { ErrorAlert, PageLoader, useNotify } from '../ui';
 import { NewIncidentModal, PAY_METHODS, STATUS_COLOR, Timeline, type IncidentUpdate } from './operations';
 import { formatSize, readBase64 } from './property-people';
 import { PortalRecovery } from './recovery';
+import { PortalMeetings } from './meetings';
 
 // ------------------------------------------------------------------ public self-registration page
 interface Invitation { fullName: string; email: string; managerName: string; propertyName: string; unitRef: string; language: 'en' | 'fr'; existingAccount: boolean }
@@ -146,6 +147,7 @@ export function ResidentApp({ me }: { me: Me }) {
             <Tabs.List grow>
               <Tabs.Tab value="home">{t('portal.home')}</Tabs.Tab>
               <Tabs.Tab value="account">{t('portal.account')}</Tabs.Tab>
+              <Tabs.Tab value="meetings">{t('portal.meetings')}</Tabs.Tab>
               <Tabs.Tab value="incidents">{t('portal.incidents')}</Tabs.Tab>
               <Tabs.Tab value="documents">{t('portal.documents')}</Tabs.Tab>
               <Tabs.Tab value="news">{t('portal.news')}</Tabs.Tab>
@@ -155,6 +157,7 @@ export function ResidentApp({ me }: { me: Me }) {
           <Routes>
             <Route index element={<PortalHome me={me} />} />
             <Route path="account" element={<PortalAccount />} />
+            <Route path="meetings" element={<PortalMeetings />} />
             <Route path="incidents" element={<PortalIncidents />} />
             <Route path="documents" element={<PortalDocuments />} />
             <Route path="news" element={<PortalNews />} />
