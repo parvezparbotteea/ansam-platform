@@ -126,6 +126,27 @@ Without P1 you can still test, but residents cannot receive their invitation lin
 | I13 | Sales history → **Edit** → Settled + note | Status Settled |
 | I14 | Another unit → sale "paid at the sale" (cheque, notary reference) | A receipt is recorded for the seller's balance; balance 0 |
 
+## J. Sprint 6 — legal recovery
+
+| # | Do | Expected |
+|---|---|---|
+| J1 | Property → Arrears → **Recovery rules** (manager admin): interest 8 %/an from the formal demand, demand fee Rs 750, deadline 15 days, demand after 60 days, warning at 20 % → Save | Saved; the Accountant and Property officer cannot change these rules |
+| J2 | Arrears list | Each owing unit shows its stage (reminder 1/2/3, "Next: formal demand", demand open, plan…); a banner appears if overdue ≥ the warning % of the last 12 months' calls |
+| J3 | A unit overdue 60+ days that already had a reminder → **Recovery** → **Formal demand** → check addressee/address, French, charge fee, email on → Issue | Demand no. 1; Rs 750 fee on the owner's account; owner emailed; **PDF** is a one-page registered letter listing the overdue items, deadline, and interest from the demand date (art. 664-77) |
+| J4 | Try issuing a second demand for the same unit | Refused: a demand is already open |
+| J5 | Edit the demand → registered post number + posting date; then send all reminders | Saved; this unit is skipped ("formal demand open") |
+| J6 | Arrears → **Late interest** → preview at today | Lists units with interest (none for units without a demand, as interest runs from the demand); total shown |
+| J7 | **Post** the interest | "Late interest" lines on those accounts; run listed; posting again the same day gives "no interest due" |
+| J8 | **Cancel** the latest run (reason) | Interest reversed; balances back |
+| J9 | Another owing unit → **Payment plan**: total = overdue, 6 instalments, first next month, freeze interest, email on → Create | 6 monthly instalments (rounding on the last); owner emailed the schedule; stage "Payment plan on track"; reminders skip this unit |
+| J10 | Owner of that unit → portal **My account** | Card shows the plan and its instalments; any formal demand PDF can be downloaded |
+| J11 | Plan → **Mark broken** (reason) | Plan broken; the unit is again eligible for reminders/interest |
+| J12 | Owner accounts → a unit → **État daté** → seller/buyer, sale date, French → Issue | État daté no. 1; PDF: amounts owed by the seller (overdue / not yet due), credit, upcoming calls, reserve fund, procedures, art. 664-79 note |
+| J13 | États datés list → **Edit** → sale notified today | Opposition deadline = +15 days; dashboard shows the opposition due date |
+| J14 | Edit → opposition filed with amount | Status Opposed |
+| J15 | Withdraw the demand from J3 (Edit → Withdrawn) | Fee reversed on the owner's account |
+| J16 | Dashboard when a property's overdue reaches the warning % (or 25 %) | Orange/red % next to the overdue column; staff receive one alert email when the level rises |
+
 ---
 
 **Report:** for each ❌ note the step number, what you saw, and a screenshot. Send them to me in one message and I fix them in order of importance.
