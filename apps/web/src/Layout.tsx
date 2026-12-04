@@ -24,6 +24,7 @@ export function Layout({ me }: { me: Me }) {
     : [
         { to: '/app', label: t('nav.dashboard') },
         { to: '/app/properties', label: t('nav.properties') },
+        { to: '/app/alerts', label: t('nav.alerts') },
         ...(me.role === 'manager_admin'
           ? [
               { to: '/app/staff', label: t('nav.staff') },

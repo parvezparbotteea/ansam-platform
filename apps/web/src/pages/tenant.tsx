@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { api, formatDate, formatRs, type Me, type Role } from '../api';
 import { ErrorAlert, PageLoader, StatusBadge, TempPasswordModal, useNotify, type AccessResult } from '../ui';
 import { AuditTable, type AuditRow } from './operator';
+import { AlertsBanner } from './governance';
 
 interface Account {
   id: string; name: string; brn: string | null; vatNumber: string | null; email: string | null; phone: string | null;
@@ -43,6 +44,7 @@ export function DashboardPage({ me }: { me: Me }) {
         <Title order={2}>{t('tenant.welcome', { name: me.user.fullName })}</Title>
         <Text c="dimmed">{account.data?.name}</Text>
       </div>
+      <AlertsBanner />
       {q.isLoading ? <PageLoader /> : (
         <>
           <SimpleGrid cols={{ base: 2, md: 5 }}>

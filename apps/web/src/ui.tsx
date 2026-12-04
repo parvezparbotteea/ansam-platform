@@ -23,7 +23,9 @@ export function useErrorText() {
   return (err: unknown) => {
     if (err instanceof ApiError) {
       const key = `errors.${err.code}`;
-      const text = t(key);
+      // dates sent by the server (2027-01-19) are shown as 19/01/2027
+      const params = Object.fromEntries(Object.entries(err.data ?? {}).map(([k, v]) => [k, typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : v]));
+      const text = t(key, params);
       return text === key ? t('errors.server_error') : text;
     }
     return t('errors.server_error');

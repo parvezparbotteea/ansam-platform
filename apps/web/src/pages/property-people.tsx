@@ -157,7 +157,7 @@ function ResidentModal({ propertyId, row, onClose, onSaved }: { propertyId: stri
 
 // ------------------------------------------------------------------ documents tab
 const DOC_CATEGORIES = ['reglement', 'minutes', 'budget', 'accounts', 'insurance', 'contract', 'notice', 'plan', 'other'] as const;
-interface DocRow { id: string; title: string; category: string; file_name: string; size_bytes: number; visibility: 'staff' | 'residents'; status: string; created_at: string; uploaded_by_name: string | null }
+interface DocRow { id: string; title: string; category: string; file_name: string; size_bytes: number; visibility: 'staff' | 'council' | 'residents'; status: string; created_at: string; uploaded_by_name: string | null }
 
 export function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -179,7 +179,9 @@ export function DocumentsTab({ propertyId, canEdit }: { propertyId: string; canE
   const key = ['documents', propertyId];
   const q = useQuery({ queryKey: key, queryFn: () => api.get<DocRow[]>(`/api/t/properties/${propertyId}/documents`) });
   const [file, setFile] = useState<File | null>(null);
-  const form = useForm({ initialValues: { title: '', category: 'other', visibility: 'residents' as 'staff' | 'residents' } });
+  const form = useForm({ initialValues: { title: '', category: 'other', visibility: 'residents' as 'staff' | 'council' | 'residents' } });
+  const visOptions = [{ value: 'residents', label: t('documents.visResidents') }, { value: 'council', label: t('documents.visCouncil') }, { value: 'staff', label: t('documents.visStaff') }];
+  const visLabel = (v: string) => visOptions.find((o) => o.value === v)?.label ?? v;
   const upload = useMutation({
     mutationFn: async (v: typeof form.values) => api.post(`/api/t/properties/${propertyId}/documents`, { ...v, fileName: file!.name, fileBase64: await readBase64(file!) }),
     onSuccess: () => { notify.ok(t('documents.uploaded')); setFile(null); form.reset(); void qc.invalidateQueries({ queryKey: key }); },
@@ -210,7 +212,7 @@ export function DocumentsTab({ propertyId, canEdit }: { propertyId: string; canE
                     <TextInput label={t('documents.title')} required {...form.getInputProps('title')} />
                     <Select label={t('documents.category')} allowDeselect={false} data={DOC_CATEGORIES.map((c) => ({ value: c, label: t(`documents.categories.${c}`) }))} {...form.getInputProps('category')} />
                     <Select label={t('documents.visibility')} allowDeselect={false}
-                      data={[{ value: 'residents', label: t('documents.visResidents') }, { value: 'staff', label: t('documents.visStaff') }]} {...form.getInputProps('visibility')} />
+                      data={visOptions} {...form.getInputProps('visibility')} />
                   </SimpleGrid>
                   <Group justify="flex-end"><Button type="submit" loading={upload.isPending}>{t('documents.upload')}</Button></Group>
                 </>
@@ -236,9 +238,8 @@ export function DocumentsTab({ propertyId, canEdit }: { propertyId: string; canE
                 <Table.Td>{t(`documents.categories.${d.category}`)}</Table.Td>
                 <Table.Td>
                   {canEdit ? (
-                    <Switch size="xs" label={d.visibility === 'residents' ? t('documents.visResidents') : t('documents.visStaff')} checked={d.visibility === 'residents'}
-                      onChange={(e) => patch.mutate({ id: d.id, visibility: e.currentTarget.checked ? 'residents' : 'staff' })} />
-                  ) : (d.visibility === 'residents' ? t('documents.visResidents') : t('documents.visStaff'))}
+                    <Select size="xs" w={150} allowDeselect={false} data={visOptions} value={d.visibility} onChange={(v) => v && patch.mutate({ id: d.id, visibility: v })} />
+                  ) : visLabel(d.visibility)}
                 </Table.Td>
                 <Table.Td>{formatDate(d.created_at)}<Text size="xs" c="dimmed">{d.uploaded_by_name}</Text></Table.Td>
                 <Table.Td ta="right">{formatSize(d.size_bytes)}</Table.Td>

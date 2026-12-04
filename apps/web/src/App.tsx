@@ -8,6 +8,7 @@ import { CustomerDetailPage, CustomersPage, OperatorAuditPage } from './pages/op
 import { PropertyDetailPage } from './pages/property';
 import { RegisterPage, ResidentApp } from './pages/resident';
 import { AuditPage, DashboardPage, EmailLogPage, PropertiesPage, SettingsPage, StaffPage } from './pages/tenant';
+import { AlertsPage } from './pages/governance';
 import { PageLoader, useMe } from './ui';
 
 export function App() {
@@ -62,6 +63,7 @@ export function App() {
             <Route path="/app" element={<DashboardPage me={me} />} />
             <Route path="/app/properties" element={<PropertiesPage me={me} />} />
             <Route path="/app/properties/:id" element={<PropertyDetailPage me={me} />} />
+            <Route path="/app/alerts" element={<AlertsPage />} />
             {me.role === 'manager_admin' && (
               <>
                 <Route path="/app/staff" element={<StaffPage />} />

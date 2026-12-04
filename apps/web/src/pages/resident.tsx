@@ -14,6 +14,7 @@ import { NewIncidentModal, PAY_METHODS, STATUS_COLOR, Timeline, type IncidentUpd
 import { formatSize, readBase64 } from './property-people';
 import { PortalRecovery } from './recovery';
 import { PortalMeetings } from './meetings';
+import { PortalCouncil, useCouncilSeats } from './governance';
 
 // ------------------------------------------------------------------ public self-registration page
 interface Invitation { fullName: string; email: string; managerName: string; propertyName: string; unitRef: string; language: 'en' | 'fr'; existingAccount: boolean }
@@ -111,6 +112,7 @@ export function ResidentApp({ me }: { me: Me }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const tab = location.pathname.split('/')[2] ?? 'home';
+  const seats = useCouncilSeats();
 
   async function signOut() {
     await api.post('/api/auth/logout');
@@ -148,6 +150,7 @@ export function ResidentApp({ me }: { me: Me }) {
               <Tabs.Tab value="home">{t('portal.home')}</Tabs.Tab>
               <Tabs.Tab value="account">{t('portal.account')}</Tabs.Tab>
               <Tabs.Tab value="meetings">{t('portal.meetings')}</Tabs.Tab>
+              {(seats.data?.length ?? 0) > 0 && <Tabs.Tab value="council">{t('portal.council')}</Tabs.Tab>}
               <Tabs.Tab value="incidents">{t('portal.incidents')}</Tabs.Tab>
               <Tabs.Tab value="documents">{t('portal.documents')}</Tabs.Tab>
               <Tabs.Tab value="news">{t('portal.news')}</Tabs.Tab>
@@ -158,6 +161,7 @@ export function ResidentApp({ me }: { me: Me }) {
             <Route index element={<PortalHome me={me} />} />
             <Route path="account" element={<PortalAccount />} />
             <Route path="meetings" element={<PortalMeetings />} />
+            <Route path="council" element={<PortalCouncil />} />
             <Route path="incidents" element={<PortalIncidents />} />
             <Route path="documents" element={<PortalDocuments />} />
             <Route path="news" element={<PortalNews />} />

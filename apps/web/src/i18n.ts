@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { meetingsEn, meetingsFr } from './i18n-meetings';
+import { councilEn, councilFr } from './i18n-council';
 
 const en = {
   app: { name: 'Ansam', tagline: 'Property management, together' },
@@ -266,7 +267,7 @@ const en = {
   },
   documents: {
     choose: 'Choose a file', maxSize: 'PDF, images, Word, Excel — max 15 MB', title: 'Title', category: 'Category', visibility: 'Visible to',
-    visResidents: 'Residents', visStaff: 'Staff only', upload: 'Upload', uploaded: 'Document uploaded', added: 'Added', size: 'Size',
+    visResidents: 'Residents', visCouncil: 'Council only', visStaff: 'Staff only', upload: 'Upload', uploaded: 'Document uploaded', added: 'Added', size: 'Size',
     categories: { reglement: 'Règlement', minutes: 'Minutes', budget: 'Budget', accounts: 'Accounts', insurance: 'Insurance', contract: 'Contract', notice: 'Notice', plan: 'Plans', other: 'Other' },
   },
   announcements: {
@@ -638,7 +639,7 @@ const fr: Dict = {
   },
   documents: {
     choose: 'Choisir un fichier', maxSize: 'PDF, images, Word, Excel — 15 Mo max', title: 'Titre', category: 'Catégorie', visibility: 'Visible par',
-    visResidents: 'Résidents', visStaff: 'Équipe seulement', upload: 'Téléverser', uploaded: 'Document ajouté', added: 'Ajouté', size: 'Taille',
+    visResidents: 'Résidents', visCouncil: 'Conseil syndical seulement', visStaff: 'Équipe seulement', upload: 'Téléverser', uploaded: 'Document ajouté', added: 'Ajouté', size: 'Taille',
     categories: { reglement: 'Règlement', minutes: 'Procès-verbaux', budget: 'Budget', accounts: 'Comptes', insurance: 'Assurance', contract: 'Contrat', notice: 'Avis', plan: 'Plans', other: 'Autre' },
   },
   announcements: {
@@ -745,14 +746,14 @@ const fr: Dict = {
 };
 
 /** Adds the general-meetings texts (kept in their own file) to a dictionary. */
-function withMeetings<D extends Record<string, unknown>>(base: D, extra: typeof meetingsEn) {
+function withMeetings<D extends Record<string, unknown>>(base: D, extra: Record<string, Record<string, unknown>>) {
   const out: Record<string, unknown> = { ...base };
   for (const [k, v] of Object.entries(extra)) out[k] = { ...(out[k] as object | undefined), ...v };
   return out;
 }
 
 i18n.use(initReactI18next).init({
-  resources: { en: { translation: withMeetings(en, meetingsEn) }, fr: { translation: withMeetings(fr, meetingsFr) } },
+  resources: { en: { translation: withMeetings(withMeetings(en, meetingsEn), councilEn) }, fr: { translation: withMeetings(withMeetings(fr, meetingsFr), councilFr) } },
   lng: localStorage.getItem('lang') ?? 'en',
   fallbackLng: 'en',
   interpolation: { escapeValue: false },

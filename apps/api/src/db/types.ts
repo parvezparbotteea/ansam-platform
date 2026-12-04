@@ -95,6 +95,7 @@ export interface PropertiesTable {
   proxy_max: Generated<number>;
   proxy_free_pct: Generated<number>;
   vote_suspension_days: Generated<number>;
+  alert_lead_days: Generated<number>;
   created_at: GenTimestamp;
   updated_at: GenTimestamp;
 }
@@ -185,7 +186,7 @@ export interface DocumentsTable {
   mime_type: string;
   size_bytes: number;
   sha256: string;
-  visibility: Generated<'staff' | 'residents'>;
+  visibility: Generated<'staff' | 'council' | 'residents'>;
   status: Generated<'active' | 'archived'>;
   uploaded_by: string | null;
   created_at: GenTimestamp;
@@ -771,6 +772,118 @@ export interface MeetingCodesTable {
   created_at: GenTimestamp;
 }
 
+export interface CouncilMembersTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  resident_id: string;
+  role: Generated<'chair' | 'member'>;
+  elected_on: DateCol;
+  term_ends_on: DateCol | null;
+  meeting_id: string | null;
+  status: Generated<'active' | 'ended'>;
+  ended_on: DateCol | null;
+  end_reason: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface CouncilTopicsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  number: number;
+  kind: Generated<'discussion' | 'opinion'>;
+  title: string;
+  body: string;
+  opinion_due_on: DateCol | null;
+  meeting_id: string | null;
+  document_id: string | null;
+  status: Generated<'open' | 'closed'>;
+  outcome: string | null;
+  author_kind: 'staff' | 'council';
+  author_name: string;
+  created_by: string | null;
+  closed_at: Timestamp | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface CouncilCommentsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  topic_id: string;
+  author_kind: 'staff' | 'council';
+  author_name: string;
+  user_id: string | null;
+  body: string;
+  created_at: GenTimestamp;
+}
+
+export type Opinion = 'favourable' | 'unfavourable' | 'abstain';
+
+export interface CouncilOpinionsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  topic_id: string;
+  member_id: string;
+  opinion: Opinion;
+  comment: string | null;
+  given_at: GenTimestamp;
+}
+
+export interface SyndicMandatesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  syndic_name: string;
+  start_on: DateCol;
+  end_on: DateCol;
+  appointed_on: DateCol | null;
+  meeting_id: string | null;
+  fee_cents: number | null;
+  notes: string | null;
+  document_id: string | null;
+  status: Generated<'active' | 'cancelled'>;
+  cancel_reason: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export type InsuranceCover = 'multirisk' | 'building' | 'liability' | 'lift' | 'other';
+
+export interface InsurancePoliciesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  cover: Generated<InsuranceCover>;
+  insurer: string;
+  policy_number: string | null;
+  broker: string | null;
+  start_on: DateCol;
+  end_on: DateCol;
+  sum_insured_cents: number | null;
+  premium_cents: number | null;
+  notes: string | null;
+  document_id: string | null;
+  status: Generated<'active' | 'cancelled'>;
+  cancel_reason: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+  updated_at: GenTimestamp;
+}
+
+export interface AlertNoticesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  alert_key: string;
+  threshold: string;
+  sent_at: GenTimestamp;
+}
+
 export interface DB {
   users: UsersTable;
   tenants: TenantsTable;
@@ -815,6 +928,13 @@ export interface DB {
   meeting_proxies: MeetingProxiesTable;
   meeting_votes: MeetingVotesTable;
   meeting_codes: MeetingCodesTable;
+  council_members: CouncilMembersTable;
+  council_topics: CouncilTopicsTable;
+  council_comments: CouncilCommentsTable;
+  council_opinions: CouncilOpinionsTable;
+  syndic_mandates: SyndicMandatesTable;
+  insurance_policies: InsurancePoliciesTable;
+  alert_notices: AlertNoticesTable;
   reminders: RemindersTable;
   incidents: IncidentsTable;
   incident_updates: IncidentUpdatesTable;

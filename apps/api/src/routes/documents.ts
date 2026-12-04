@@ -79,7 +79,7 @@ export async function documentRoutes(app: FastifyInstance) {
     const body = parse(z.object({
       title: z.string().trim().min(2).max(200),
       category: z.enum(DOC_CATEGORIES),
-      visibility: z.enum(['staff', 'residents']),
+      visibility: z.enum(['staff', 'council', 'residents']),
       fileName: z.string().trim().min(1).max(200),
       fileBase64: z.string().min(4),
     }), req.body);
@@ -106,7 +106,7 @@ export async function documentRoutes(app: FastifyInstance) {
     const { id: pid, did } = parse(z.object({ id, did: id }), req.params);
     const body = parse(z.object({
       title: z.string().trim().min(2).max(200).optional(), category: z.enum(DOC_CATEGORIES).optional(),
-      visibility: z.enum(['staff', 'residents']).optional(), status: z.enum(['active', 'archived']).optional(),
+      visibility: z.enum(['staff', 'council', 'residents']).optional(), status: z.enum(['active', 'archived']).optional(),
     }), req.body);
     return tenantTx(a, async (trx) => {
       await loadProperty(trx, a.membership, pid);

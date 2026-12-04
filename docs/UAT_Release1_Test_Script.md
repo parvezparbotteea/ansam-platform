@@ -169,6 +169,29 @@ Without P1 you can still test, but residents cannot receive their invitation lin
 | K16 | **Close the meeting** (French, notify on) | Minutes PDF in the property documents (residents see it); absent and opposing owners emailed with the 2-month challenge text (art. 664-114); those without email listed to post |
 | K17 | Minutes PDF | Attendance (present / represented / remote / absent / suspended), each resolution with votes, names of those against and abstaining, result, second vote noted, signature lines |
 
+## L. Sprint 9 — council space, mandate and insurance, legal alerts
+
+| # | Do | Expected |
+|---|---|---|
+| L1 | Property → **Council & mandate** | Legal alerts for the property: "No syndic mandate recorded", "No building or multi-risk insurance recorded", "No council member recorded" |
+| L2 | **Record a mandate** with an end date more than 3 years after the start | Red message under End (3 years at most, art. 664-46); Save refused with the latest allowed date |
+| L3 | Record the mandate ending about 45 days from today | Listed "In force"; alert "mandate ends on … (in 45 days)"; if a meeting is planned before that date the alert says to put the appointment of the syndic on its agenda |
+| L4 | Record a second mandate overlapping the first | Refused: overlaps another mandate. A mandate starting the day after the first ends is accepted and the expiry alert disappears |
+| L5 | **Record a policy**: multi-risk, ending in less than 30 days | Alert "Urgent: insurance ends on … and no renewal is recorded". Record the renewal (starting the next day) → alert gone |
+| L6 | Staff receive the expiry emails (Emails sent, kind "legal_alert") | One email per alert at 90 days (or the property's setting), 30 days, 7 days and on expiry — never twice for the same step |
+| L7 | **Alert settings** (manager admin): change the warning period to 120 days | Saved; alerts appear earlier |
+| L8 | **Add a member**: try a tenant | Refused: only an owner can sit on the council |
+| L9 | Add an owner as **Chair**, another as Member (with term end) | Both listed with "Registered"/"Not registered"; each owner emailed about the council space; a second chair is refused |
+| L10 | Chair (`+owner`) → portal | New **Council** tab; other owners do not have it |
+| L11 | Council → Overview / Accounts | Called and collected this year, collection rate, overdue, points to watch, mandate and insurance in force, members; budget voted vs called; accounts in arrears **by unit, no names**, with formal demand / payment plan badges; latest calls |
+| L12 | Staff → Documents → upload a document "Council only" | Council → Documents lists it (badge "Council only") and it downloads; it does **not** appear in ordinary residents' Documents |
+| L13 | Staff → **New topic** → "Opinion requested", due date, attach that document | Council members emailed; topic #1 listed |
+| L14 | Chair → Discussions → topic → **Favourable** + comment; member → Unfavourable then changes to Abstains | Each member has one opinion (latest kept); staff emailed each time; staff drawer shows the summary "1 favourable · 0 unfavourable · 1 abstain · 0 waiting" |
+| L15 | Member → **Start a discussion**; staff reply in the drawer | Staff emailed about the new topic; council emailed about the reply |
+| L16 | Staff → **Close the topic** with an outcome | Topic closed; outcome shown to the council; no more replies or opinions |
+| L17 | End the resident of a council member's unit (unit sold) | Alert "… sits on the council but is no longer an owner"; their Council tab disappears. **End the seat** → alert gone |
+| L18 | Menu → **Legal alerts**; dashboard | All properties' alerts, most urgent first, each linking to the right tab; dashboard banner with the counts |
+
 ---
 
 **Report:** for each ❌ note the step number, what you saw, and a screenshot. Send them to me in one message and I fix them in order of importance.

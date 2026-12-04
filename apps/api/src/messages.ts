@@ -451,3 +451,66 @@ export function decisionsEmail(lang: Lang, p: { name: string; propertyName: stri
     }),
   };
 }
+
+// ---------------------------------------------------------------- council space and legal alerts (S9)
+export function councilWelcomeEmail(lang: Lang, p: { name: string; propertyName: string; role: 'chair' | 'member'; url: string }) {
+  const fr = lang === 'fr';
+  const role = fr ? (p.role === 'chair' ? 'président(e) du conseil syndical' : 'membre du conseil syndical') : (p.role === 'chair' ? 'chair of the council' : 'member of the council');
+  return {
+    subject: fr ? `${p.propertyName} : accès à l'espace du conseil syndical` : `${p.propertyName}: access to the council space`,
+    ...layout({
+      heading: fr ? 'Espace du conseil syndical' : 'Council space',
+      paragraphs: [
+        fr ? `Bonjour ${p.name},` : `Hello ${p.name},`,
+        fr ? `Vous êtes enregistré(e) comme ${role} de ${p.propertyName}. Dans votre espace résidents, l'onglet « Conseil » vous donne accès aux comptes de la copropriété, aux documents du conseil, aux échanges avec le syndic et aux demandes d'avis.`
+          : `You are recorded as ${role} of ${p.propertyName}. In your residents' portal, the "Council" tab gives you the property's accounts, the council documents, discussions with the managing agent and requests for your opinion.`,
+        fr ? 'Ces informations sont confidentielles et réservées au conseil.' : 'This information is confidential and for the council only.',
+      ],
+      button: { label: fr ? 'Ouvrir l\'espace du conseil' : 'Open the council space', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}
+
+export function councilTopicEmail(lang: Lang, p: { name: string; propertyName: string; number: number; title: string; body: string; author: string; opinion: boolean; due: string | null; reply: boolean; url: string }) {
+  const fr = lang === 'fr';
+  const subject = p.reply
+    ? (fr ? `${p.propertyName} : nouveau message — conseil n° ${p.number}` : `${p.propertyName}: new message — council topic #${p.number}`)
+    : p.opinion
+      ? (fr ? `${p.propertyName} : avis du conseil demandé — ${p.title}` : `${p.propertyName}: council opinion requested — ${p.title}`)
+      : (fr ? `${p.propertyName} : conseil syndical — ${p.title}` : `${p.propertyName}: council — ${p.title}`);
+  return {
+    subject,
+    ...layout({
+      heading: `${fr ? 'Sujet n°' : 'Topic #'}${p.number} — ${p.title}`,
+      paragraphs: [
+        fr ? `Bonjour ${p.name},` : `Hello ${p.name},`,
+        `${p.author} :`,
+        p.body,
+        ...(p.opinion && !p.reply ? [fr ? `Le syndic demande l'avis du conseil${p.due ? ` avant le ${formatDateFr(p.due)}` : ''}.` : `The managing agent asks for the council's opinion${p.due ? ` by ${p.due}` : ''}.`] : []),
+      ],
+      button: { label: fr ? 'Répondre' : 'Reply', url: p.url },
+      footer: fr ? `Conseil syndical de ${p.propertyName} — confidentiel.` : `Council of ${p.propertyName} — confidential.`,
+    }),
+  };
+}
+
+export function councilStaffEmail(p: { propertyName: string; number: number; title: string; author: string; body: string; kind: 'topic' | 'comment' | 'opinion'; url: string }) {
+  const what = p.kind === 'topic' ? 'raised a new topic' : p.kind === 'opinion' ? 'gave an opinion' : 'replied';
+  return {
+    subject: `[${p.propertyName}] Council: ${p.author} ${what} — #${p.number} ${p.title}`,
+    ...layout({
+      heading: `Council topic #${p.number} — ${p.title}`,
+      paragraphs: [`${p.author} (council) ${what}:`, p.body],
+      button: { label: 'Open the council topic', url: p.url },
+      footer: `Council of ${p.propertyName}.`,
+    }),
+  };
+}
+
+export function legalAlertEmail(p: { propertyName: string; heading: string; lines: string[]; url: string }) {
+  return {
+    subject: `[${p.propertyName}] ⚠ ${p.heading}`,
+    ...layout({ heading: p.heading, paragraphs: p.lines, button: { label: 'Open the legal alerts', url: p.url }, footer: `Legal alert for ${p.propertyName}.` }),
+  };
+}
