@@ -147,6 +147,28 @@ Without P1 you can still test, but residents cannot receive their invitation lin
 | J15 | Withdraw the demand from J3 (Edit → Withdrawn) | Fee reversed on the owner's account |
 | J16 | Dashboard when a property's overdue reaches the warning % (or 25 %) | Orange/red % next to the overdue column; staff receive one alert email when the level rises |
 
+## K. Sprints 7–8 — general meetings
+
+| # | Do | Expected |
+|---|---|---|
+| K1 | Property → Meetings → **Meeting rules** (manager admin): switch on remote voting without a legal basis → Save | Refused: basis and date required. Enter "Règlement art. …" + date → saved |
+| K2 | **New meeting**: ordinary, date 14 days from today, remote voting ticked | Drawer shows red: notice must be sent at least 15 days before |
+| K3 | Add resolutions: "Appointment of the managing agent" from the library (absolute majority), "Approval of accounts" (simple), one information item | Majority and article shown on each; order can be changed with ↑ ↓ |
+| K4 | Meeting pack: pick 1–2 documents shared with residents; open **Notice with proxy form** (FR and EN) | 2-page PDF: agenda with majorities, how to vote (incl. remote voting deadline), proxy form with For / Against / Abstain boxes |
+| K5 | **Send the notice** | Blocked (14 days). Move the date to 20 days → sent; owners emailed; those without email listed "to post"; agenda locked |
+| K6 | Owners & notice → **Record posting** for an owner without email (post, date, registered number) | Saved and shown in the Notice column |
+| K7 | A unit with a debt due more than a year before the meeting date | Votes suspended badge; its notice says so. **Lift the suspension** with a reason → lifted |
+| K8 | Owner (`+owner`) → portal **Meetings** → **I confirm receipt** | Staff see "Receipt confirmed" |
+| K9 | Owner → **Give a proxy** to another owner with an instruction on one resolution, confirm with the emailed code | Proxy listed for staff (source Portal); owner receives a confirmation email |
+| K10 | Staff → Proxies → record a paper proxy to a person named like a staff member / with "works for the managing agent" ticked | Refused (art. 664-32) |
+| K11 | Give 4 proxies to the same owner (staff, paper) so that their votes + proxies exceed 20 % | 4th refused with the 3-proxy / 20 % rule; allowed while under 20 % |
+| K12 | A second owner (`+owner2`) on a computer set to another time zone (e.g. Australia) → **Vote remotely** → code → confirm | Meeting time also shown in their time zone; receipt number shown and emailed with the time in their zone; votes visible; can change until the cut-off |
+| K13 | Staff → Meeting & minutes → **Open the meeting** (chair, secretary) | Remote voters marked "Voted remotely", owners with a proxy "Represented"; mark others Present in Owners |
+| K14 | **Record the vote** on the absolute-majority resolution with some against so that "for" is between ⅓ and ½ of all votes | "Second vote possible" (art. 664-36) → **Second vote** → adopted at simple majority |
+| K15 | **Amend** a resolution, then record its vote | Remote votes and proxy instructions on it no longer count (remote voter counted absent on it) |
+| K16 | **Close the meeting** (French, notify on) | Minutes PDF in the property documents (residents see it); absent and opposing owners emailed with the 2-month challenge text (art. 664-114); those without email listed to post |
+| K17 | Minutes PDF | Attendance (present / represented / remote / absent / suspended), each resolution with votes, names of those against and abstaining, result, second vote noted, signature lines |
+
 ---
 
 **Report:** for each ❌ note the step number, what you saw, and a screenshot. Send them to me in one message and I fix them in order of importance.
