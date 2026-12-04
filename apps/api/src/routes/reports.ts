@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { audit } from '../audit.js';
 import { ageing } from '../finance/payments.js';
+import { evaluateArrearsAlert, todayIso } from '../finance/recovery.js';
 import { clientIp, parse, requireTenant, tenantTx } from '../http.js';
 import { loadProperty } from './properties.js';
 
@@ -37,12 +38,16 @@ export async function reportRoutes(app: FastifyInstance) {
           (eb) => eb.selectFrom('unit_residents').select(sql<number>`count(*)::int`.as('n')).where('property_id', '=', p.id).where('status', '=', 'active').as('residents'),
           (eb) => eb.selectFrom('unit_residents').select(sql<number>`count(*)::int`.as('n')).where('property_id', '=', p.id).where('status', '=', 'active').where('user_id', 'is not', null).as('registered'),
         ]).where('pp.id', '=', p.id).executeTakeFirstOrThrow();
+        const alert = await evaluateArrearsAlert(trx, a.tenantId, p.id);
+        const opposition = await trx.selectFrom('etats_dates').select([sql<number>`count(*)::int`.as('n'), sql<string | null>`min(opposition_deadline)::text`.as('next')])
+          .where('property_id', '=', p.id).where('status', '=', 'issued').where('opposition_on', 'is', null).where('opposition_deadline', '>=', todayIso()).executeTakeFirstOrThrow();
         const called = Number(money.called);
         const collected = Number(money.collected);
         out.push({
           id: p.id, name: p.name, code: p.code, accounts: units.length,
           calledYtdCents: called, collectedYtdCents: collected, collectionRate: called > 0 ? Math.round((collected / called) * 1000) / 10 : null,
           balanceCents: Number(money.balance), overdueCents: overdue, ...counts,
+          arrearsPct: alert.pct, arrearsLevel: alert.level, oppositionsDue: opposition.n, nextOppositionDeadline: opposition.next,
         });
       }
       return { year, properties: out };

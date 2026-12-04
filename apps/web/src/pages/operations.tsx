@@ -9,6 +9,7 @@ import { ErrorAlert, PageLoader, useNotify } from '../ui';
 import { BankStatementsCard } from './bank';
 import { fmtDate } from './finance';
 import { readBase64 } from './property-people';
+import { ArrearsAlertBanner, InterestModal, RecoveryBadges, RecoveryDrawer, RecoverySettingsModal, type RecoveryState } from './recovery';
 
 const toCents = (v: number | string) => Math.round(Number(v || 0) * 100);
 export const PAY_METHODS = ['bank_transfer', 'juice', 'cheque', 'cash', 'other'] as const;
@@ -180,17 +181,25 @@ function RecordPaymentModal({ propertyId, onClose }: { propertyId: string; onClo
 interface ArrearsRow {
   unitId: string; ref: string; residentName: string | null; email: string | null; lastReminder: string | null;
   buckets: { not_due: number; d0_30: number; d31_60: number; d61_90: number; d90_plus: number }; overdue: number; credit: number; oldestDue: string | null; daysOverdue: number;
+  recovery: RecoveryState | null;
 }
 
-export function ArrearsTab({ propertyId, canEdit }: { propertyId: string; canEdit: boolean }) {
+export function ArrearsTab({ propertyId, canEdit, role }: { propertyId: string; canEdit: boolean; role: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const notify = useNotify();
   const q = useQuery({ queryKey: ['arrears', propertyId], queryFn: () => api.get<ArrearsRow[]>(`/api/t/properties/${propertyId}/arrears`) });
   const [onlyOverdue, setOnlyOverdue] = useState(true);
+  const [openUnit, setOpenUnit] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
+  const [interest, setInterest] = useState(false);
   const send = useMutation({
     mutationFn: (body: { unitIds?: string[]; allOverdue?: boolean }) => api.post<{ sent: number; skipped: { reason: string }[] }>(`/api/t/properties/${propertyId}/reminders`, body),
-    onSuccess: (r) => { notify.ok(t('arrears.sent', { sent: r.sent, skipped: r.skipped.length })); void qc.invalidateQueries({ queryKey: ['arrears', propertyId] }); },
+    onSuccess: (r) => {
+      const why = [...new Set(r.skipped.map((s) => s.reason))].map((k) => t(`arrears.skip.${k}`)).join(', ');
+      notify.ok(t('arrears.sent', { sent: r.sent, skipped: r.skipped.length }) + (why ? ` (${why})` : ''));
+      void qc.invalidateQueries({ queryKey: ['arrears', propertyId] });
+    },
     onError: notify.error,
   });
   if (q.isLoading) return <PageLoader />;
@@ -198,17 +207,25 @@ export function ArrearsTab({ propertyId, canEdit }: { propertyId: string; canEdi
   const total = (k: keyof ArrearsRow['buckets']) => (q.data ?? []).reduce((s, r) => s + r.buckets[k], 0);
   return (
     <Stack>
+      <ArrearsAlertBanner propertyId={propertyId} />
       <Group justify="space-between">
         <Checkbox label={t('arrears.onlyOverdue')} checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.currentTarget.checked)} />
-        {canEdit && <Button loading={send.isPending} onClick={() => { if (confirm(t('arrears.confirmAll'))) send.mutate({ allOverdue: true }); }}>{t('arrears.remindAll')}</Button>}
+        <Group gap="xs">
+          {role === 'manager_admin' && <Button variant="default" onClick={() => setSettings(true)}>{t('recovery.settings')}</Button>}
+          <Button variant="default" onClick={() => setInterest(true)}>{t('recovery.interestTitle')}</Button>
+          {canEdit && <Button loading={send.isPending} onClick={() => { if (confirm(t('arrears.confirmAll'))) send.mutate({ allOverdue: true }); }}>{t('arrears.remindAll')}</Button>}
+        </Group>
       </Group>
+      {settings && <RecoverySettingsModal propertyId={propertyId} onClose={() => setSettings(false)} />}
+      {interest && <InterestModal propertyId={propertyId} canPost={role === 'manager_admin' || role === 'accountant'} onClose={() => setInterest(false)} />}
+      {openUnit && <RecoveryDrawer propertyId={propertyId} unitId={openUnit} canEdit={canEdit} onClose={() => setOpenUnit(null)} />}
       <Table.ScrollContainer minWidth={860}>
         <Table fz="sm" striped>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t('property.unitRef')}</Table.Th><Table.Th>{t('residents.resident')}</Table.Th>
               <Table.Th ta="right">0–30</Table.Th><Table.Th ta="right">31–60</Table.Th><Table.Th ta="right">61–90</Table.Th><Table.Th ta="right">90+</Table.Th>
-              <Table.Th ta="right">{t('arrears.overdue')}</Table.Th><Table.Th ta="right">{t('arrears.notDue')}</Table.Th><Table.Th>{t('arrears.lastReminder')}</Table.Th><Table.Th />
+              <Table.Th ta="right">{t('arrears.overdue')}</Table.Th><Table.Th ta="right">{t('arrears.notDue')}</Table.Th><Table.Th>{t('recovery.stage')}</Table.Th><Table.Th />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -220,8 +237,16 @@ export function ArrearsTab({ propertyId, canEdit }: { propertyId: string; canEdi
                 {(['d0_30', 'd31_60', 'd61_90', 'd90_plus'] as const).map((k) => <Table.Td key={k} ta="right" c={r.buckets[k] && k === 'd90_plus' ? 'red' : undefined}>{r.buckets[k] ? formatRs(r.buckets[k]) : ''}</Table.Td>)}
                 <Table.Td ta="right" fw={600} c={r.overdue > 0 ? 'orange.8' : undefined}>{formatRs(r.overdue)}</Table.Td>
                 <Table.Td ta="right">{r.buckets.not_due ? formatRs(r.buckets.not_due) : ''}{r.credit > 0 && <Text size="xs" c="teal">{t('arrears.credit', { amount: formatRs(r.credit) })}</Text>}</Table.Td>
-                <Table.Td>{r.lastReminder ? formatDate(r.lastReminder).slice(0, 10) : '—'}</Table.Td>
-                <Table.Td ta="right">{canEdit && r.overdue > 0 && r.email && <Button size="compact-xs" variant="light" onClick={() => send.mutate({ unitIds: [r.unitId] })}>{t('arrears.remind')}</Button>}</Table.Td>
+                <Table.Td>
+                  <RecoveryBadges r={r.recovery} />
+                  {r.lastReminder && <Text size="xs" c="dimmed">{t('arrears.lastReminder')}: {formatDate(r.lastReminder).slice(0, 10)}</Text>}
+                </Table.Td>
+                <Table.Td ta="right">
+                  <Group gap={4} justify="flex-end" wrap="nowrap">
+                    {canEdit && r.overdue > 0 && r.email && r.recovery?.next === 'reminder' && <Button size="compact-xs" variant="light" onClick={() => send.mutate({ unitIds: [r.unitId] })}>{t('arrears.remind')}</Button>}
+                    {(r.overdue > 0 || r.recovery) && <Button size="compact-xs" variant="subtle" onClick={() => setOpenUnit(r.unitId)}>{t('recovery.open')}</Button>}
+                  </Group>
+                </Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>

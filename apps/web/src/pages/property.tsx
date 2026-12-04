@@ -86,7 +86,7 @@ export function PropertyDetailPage({ me }: { me: Me }) {
         <Tabs.Panel value="finance" pt="md">{tab === 'finance' && <FinanceTab propertyId={property.id} keys={keys} canEdit={canFinance} yearStartMonth={property.yearStartMonth} />}</Tabs.Panel>
         <Tabs.Panel value="accounts" pt="md">{tab === 'accounts' && <AccountsTab propertyId={property.id} canEdit={me.role === 'manager_admin' || me.role === 'accountant'} />}</Tabs.Panel>
         <Tabs.Panel value="payments" pt="md">{tab === 'payments' && <PaymentsTab propertyId={property.id} canEdit={canFinance} />}</Tabs.Panel>
-        <Tabs.Panel value="arrears" pt="md">{tab === 'arrears' && <ArrearsTab propertyId={property.id} canEdit={canFinance} />}</Tabs.Panel>
+        <Tabs.Panel value="arrears" pt="md">{tab === 'arrears' && <ArrearsTab propertyId={property.id} canEdit={canFinance} role={me.role ?? ''} />}</Tabs.Panel>
         <Tabs.Panel value="incidents" pt="md">{tab === 'incidents' && <IncidentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="residents" pt="md">{tab === 'residents' && <ResidentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>
         <Tabs.Panel value="documents" pt="md">{tab === 'documents' && <DocumentsTab propertyId={property.id} canEdit={canEdit} />}</Tabs.Panel>

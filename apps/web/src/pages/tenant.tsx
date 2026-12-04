@@ -20,6 +20,7 @@ const useProperties = () => useQuery({ queryKey: ['properties'], queryFn: () => 
 interface DashRow {
   id: string; name: string; code: string; accounts: number; calledYtdCents: number; collectedYtdCents: number; collectionRate: number | null;
   balanceCents: number; overdueCents: number; pending_payments: number; open_incidents: number; new_incidents: number; residents: number; registered: number;
+  arrearsPct: number; arrearsLevel: 'ok' | 'warning' | 'critical'; oppositionsDue: number; nextOppositionDeadline: string | null;
 }
 
 export function DashboardPage({ me }: { me: Me }) {
@@ -51,6 +52,20 @@ export function DashboardPage({ me }: { me: Me }) {
             {tile(t('dashboard.toConfirm'), sum('pending_payments'), sum('pending_payments') > 0 ? 'blue' : undefined)}
             {tile(t('dashboard.openIncidents'), sum('open_incidents'), sum('new_incidents') > 0 ? 'red' : undefined)}
           </SimpleGrid>
+          {rows.filter((r) => r.arrearsLevel !== 'ok' || r.oppositionsDue > 0).map((r) => (
+            <Stack key={`alert-${r.id}`} gap={6}>
+              {r.arrearsLevel !== 'ok' && (
+                <Alert color={r.arrearsLevel === 'critical' ? 'red' : 'orange'} variant="light" title={`${r.name} — ${t(`recovery.alert.${r.arrearsLevel}`, { pct: r.arrearsPct.toFixed(1) })}`}>
+                  <Anchor component={Link} to={`/app/properties/${r.id}?tab=arrears`} size="sm">{t('dashboard.openArrears')}</Anchor>
+                </Alert>
+              )}
+              {r.oppositionsDue > 0 && (
+                <Alert color="orange" variant="light" title={`${r.name} — ${t('dashboard.oppositions', { n: r.oppositionsDue, date: r.nextOppositionDeadline?.split('-').reverse().join('/') ?? '' })}`}>
+                  <Anchor component={Link} to={`/app/properties/${r.id}?tab=accounts`} size="sm">{t('dashboard.openEtats')}</Anchor>
+                </Alert>
+              )}
+            </Stack>
+          ))}
           <Card withBorder>
             <Table.ScrollContainer minWidth={820}>
               <Table fz="sm" striped highlightOnHover>
@@ -67,7 +82,7 @@ export function DashboardPage({ me }: { me: Me }) {
                       <Table.Td><Anchor component={Link} to={`/app/properties/${r.id}`}>{r.name}</Anchor></Table.Td>
                       <Table.Td ta="right">{formatRs(r.calledYtdCents)}</Table.Td>
                       <Table.Td ta="right">{formatRs(r.collectedYtdCents)}{r.collectionRate !== null && <Text span size="xs" c="dimmed"> · {r.collectionRate}%</Text>}</Table.Td>
-                      <Table.Td ta="right" c={r.overdueCents > 0 ? 'orange.8' : undefined}>{formatRs(r.overdueCents)}</Table.Td>
+                      <Table.Td ta="right" c={r.overdueCents > 0 ? 'orange.8' : undefined}>{formatRs(r.overdueCents)}{r.arrearsPct > 0 && <Text span size="xs" c={r.arrearsLevel === 'critical' ? 'red' : 'dimmed'}> · {r.arrearsPct}%</Text>}</Table.Td>
                       <Table.Td ta="right">{r.pending_payments ? <Anchor component={Link} to={`/app/properties/${r.id}?tab=payments`}>{r.pending_payments}</Anchor> : 0}</Table.Td>
                       <Table.Td ta="right">{r.open_incidents ? <Anchor component={Link} to={`/app/properties/${r.id}?tab=incidents`} c={r.new_incidents ? 'red' : undefined}>{r.open_incidents}{r.new_incidents ? ` (${r.new_incidents} ${t('dashboard.new')})` : ''}</Anchor> : 0}</Table.Td>
                       <Table.Td ta="right">{r.registered} / {r.residents}</Table.Td>

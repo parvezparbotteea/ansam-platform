@@ -278,3 +278,65 @@ export function yearEndEmail(lang: Lang, p: { name: string; propertyName: string
     }),
   };
 }
+
+export function formalDemandEmail(lang: Lang, p: { name: string; propertyName: string; unitRef: string; number: number; amount: number; fee: number; deadline: string; interest: boolean; reference: string; pay: PayTo; url: string }) {
+  const fr = lang === 'fr';
+  return {
+    subject: fr ? `${p.propertyName} : mise en demeure n° ${p.number} — lot ${p.unitRef}` : `${p.propertyName}: formal demand no. ${p.number} — unit ${p.unitRef}`,
+    ...layout({
+      heading: fr ? 'Mise en demeure de payer' : 'Formal demand for payment',
+      paragraphs: [
+        fr ? `Madame, Monsieur ${p.name},` : `Dear ${p.name},`,
+        fr
+          ? `Malgré nos rappels, la somme de ${formatRs(p.amount)} reste impayée sur le compte du lot ${p.unitRef}. Par la présente, nous vous mettons en demeure de régler cette somme au plus tard le ${formatDateFr(p.deadline)}.`
+          : `Despite our reminders, ${formatRs(p.amount)} is still unpaid on the account of unit ${p.unitRef}. We hereby formally demand that you pay this amount by ${formatDateFr(p.deadline)} at the latest.`,
+        ...(p.fee > 0 ? [fr ? `Des frais de recouvrement de ${formatRs(p.fee)} ont été portés à votre compte, conformément au règlement de copropriété.` : `Recovery costs of ${formatRs(p.fee)} have been charged to your account, as provided by the co-ownership rules.`] : []),
+        p.interest
+          ? (fr ? 'Des intérêts de retard courent sur ces sommes à compter de la présente mise en demeure (art. 664-77 du Code Civil).' : 'Late interest runs on these amounts from this formal demand (art. 664-77 Civil Code).')
+          : (fr ? 'À défaut de paiement dans ce délai, le syndicat pourra engager une procédure de recouvrement judiciaire, à vos frais.' : 'Failing payment within this time, the syndicate may start legal recovery proceedings, at your cost.'),
+        fr ? 'La lettre de mise en demeure et le détail des sommes sont disponibles dans votre espace résidents. Si vous avez payé entre-temps, merci de ne pas tenir compte de ce message.' : 'The formal demand letter and the detail of the amounts are in your residents\' portal. If you have paid in the meantime, please disregard this message.',
+        ...payLines(lang, p.reference, p.pay),
+      ],
+      button: { label: fr ? 'Voir la mise en demeure' : 'View the formal demand', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}
+
+export function paymentPlanEmail(lang: Lang, p: { name: string; propertyName: string; unitRef: string; total: number; instalments: { due: string; amount: number }[]; reference: string; pay: PayTo; url: string }) {
+  const fr = lang === 'fr';
+  const lines = p.instalments.map((i, n) => `${n + 1}. ${formatDateFr(i.due)} — ${formatRs(i.amount)}`).join('\n');
+  return {
+    subject: fr ? `${p.propertyName} : échéancier de paiement — lot ${p.unitRef}` : `${p.propertyName}: payment plan — unit ${p.unitRef}`,
+    ...layout({
+      heading: fr ? 'Votre échéancier de paiement' : 'Your payment plan',
+      paragraphs: [
+        fr ? `Bonjour ${p.name},` : `Hello ${p.name},`,
+        fr ? `Comme convenu, la somme de ${formatRs(p.total)} due sur le lot ${p.unitRef} sera réglée selon l’échéancier suivant :` : `As agreed, the ${formatRs(p.total)} due on unit ${p.unitRef} will be paid according to this schedule:`,
+        lines,
+        fr ? 'Les appels de fonds à venir restent dus à leur échéance, en plus de cet échéancier. Tant que les échéances sont respectées, aucune relance ne vous sera adressée.' : 'Future calls for funds remain due on their due date, on top of this plan. As long as the instalments are paid on time, you will receive no reminders.',
+        ...payLines(lang, p.reference, p.pay),
+      ],
+      button: { label: fr ? 'Voir mon compte' : 'View my account', url: p.url },
+      footer: p.propertyName,
+    }),
+  };
+}
+
+export function arrearsAlertEmail(p: { propertyName: string; level: 'warning' | 'critical'; pct: number; overdue: number; called: number; warningPct: number; url: string }) {
+  const critical = p.level === 'critical';
+  return {
+    subject: `[${p.propertyName}] ${critical ? '⚠ ' : ''}Arrears at ${p.pct.toFixed(1)} % of sums called`,
+    ...layout({
+      heading: critical ? `Arrears have reached ${p.pct.toFixed(1)} % — legal threshold` : `Arrears at ${p.pct.toFixed(1)} % — approaching 25 %`,
+      paragraphs: [
+        `Unpaid overdue amounts: ${formatRs(p.overdue)}, against ${formatRs(p.called)} called over the last 12 months.`,
+        critical
+          ? 'The 25 % threshold of art. 664-104 Civil Code is reached: inform the council and the co-owners, and consider the measures provided by the law (formal demands, legal recovery, and if needed the appointment of a provisional administrator).'
+          : `Alert set at ${p.warningPct} %. Art. 664-104 Civil Code requires action when arrears reach 25 % of the sums due: send formal demands and agree payment plans now.`,
+      ],
+      button: { label: 'Open the arrears', url: p.url },
+      footer: `Arrears alert for ${p.propertyName}.`,
+    }),
+  };
+}

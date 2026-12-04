@@ -8,6 +8,7 @@ import type { Tx } from '../db/pool.js';
 import type { MembershipRole } from '../db/types.js';
 import { queueEmail } from '../email.js';
 import { ageing, PAY_METHODS, recordPayment, reversePayment } from '../finance/payments.js';
+import { activePlan, openDemands, recoverySettings, recoveryState } from '../finance/recovery.js';
 import { balanceOf } from '../finance/service.js';
 import { clientIp, HttpError, parse, requireReady, requireTenant, tenantTx } from '../http.js';
 import { declarationRejectedEmail, receiptEmail, reminderEmail } from '../messages.js';
@@ -194,8 +195,14 @@ export async function paymentRoutes(app: FastifyInstance) {
           (eb) => eb.selectFrom('reminders as m').select(sql<Date>`max(m.created_at)`.as('d')).whereRef('m.unit_id', '=', 'u.id').as('last_reminder')])
         .where('u.property_id', '=', pid).where('u.attached_to_unit_id', 'is', null).where('u.status', '=', 'active')
         .orderBy(sql`u.ref collate "C"`).execute();
+      const s = await recoverySettings(trx, pid);
       const out = [];
-      for (const u of units) out.push({ unitId: u.id, ref: u.ref, residentName: u.full_name, email: u.email, lastReminder: u.last_reminder, ...(await ageing(trx, u.id)) });
+      for (const u of units) {
+        const age = await ageing(trx, u.id);
+        // the recovery stage only matters for accounts that owe or have a procedure going
+        const recovery = age.overdue > 0 || age.notDue > 0 ? await recoveryState(trx, u.id, s, age) : null;
+        out.push({ unitId: u.id, ref: u.ref, residentName: u.full_name, email: u.email, lastReminder: u.last_reminder, ...age, recovery });
+      }
       return out;
     });
   });
@@ -216,6 +223,10 @@ export async function paymentRoutes(app: FastifyInstance) {
       for (const u of units) {
         const age = await ageing(trx, u.id);
         if (age.overdue <= 0 || age.daysOverdue < body.minDaysOverdue) { skipped.push({ unitId: u.id, reason: 'not_overdue' }); continue; }
+        // graduated recovery: an account on a payment plan kept up to date, or already under formal demand, gets no reminder
+        const plan = await activePlan(trx, u.id);
+        if (plan && !plan.late) { skipped.push({ unitId: u.id, reason: 'payment_plan' }); continue; }
+        if (body.allOverdue && (await openDemands(trx, u.id)).length) { skipped.push({ unitId: u.id, reason: 'formal_demand' }); continue; }
         const r = await activeResident(trx, u.id);
         if (!r?.email) { skipped.push({ unitId: u.id, reason: 'no_email' }); continue; }
         const recent = await trx.selectFrom('reminders').select(['created_at']).where('unit_id', '=', u.id).orderBy('created_at', 'desc').limit(3).execute();

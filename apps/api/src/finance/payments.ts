@@ -7,7 +7,7 @@ export const PAY_METHODS = ['bank_transfer', 'juice', 'cheque', 'cash', 'other']
 
 /**
  * Debit items of an account still to settle, oldest due first.
- * A debit item = an opening balance or a call entry that was not reversed.
+ * A debit item = an opening balance, a call, a charge (adjustment, interest, fee) that was not reversed.
  */
 export async function openItems(trx: Tx, unitId: string) {
   const rows = await trx.selectFrom('ledger_entries as e')
@@ -15,7 +15,7 @@ export async function openItems(trx: Tx, unitId: string) {
     .leftJoin('calls as c', 'c.id', 'n.call_id')
     .select(['e.id', 'e.kind', 'e.description', 'e.amount_cents', 'e.entry_date', 'c.due_date', 'n.payment_reference',
       sql<number>`coalesce((select sum(a.amount_cents) from payment_allocations a where a.target_entry_id = e.id), 0)::bigint`.as('allocated')])
-    .where('e.unit_id', '=', unitId).where('e.amount_cents', '>', 0).where('e.kind', 'in', ['opening', 'call', 'adjustment'])
+    .where('e.unit_id', '=', unitId).where('e.amount_cents', '>', 0).where('e.kind', 'in', ['opening', 'call', 'adjustment', 'interest', 'fee'])
     .where((eb) => eb.not(eb.exists(eb.selectFrom('ledger_entries as r').select('r.id').whereRef('r.reverses_entry_id', '=', 'e.id'))))
     .execute();
   return rows

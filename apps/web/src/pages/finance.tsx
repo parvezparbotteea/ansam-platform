@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError, formatRs } from '../api';
 import { ErrorAlert, PageLoader, useErrorText, useNotify } from '../ui';
 import { TransferModal, TransfersCard } from './transfers';
+import { EtatDateModal, EtatsDatesCard } from './recovery';
 import { YearEndCard } from './yearend';
 
 const toCents = (v: number | string) => Math.round(Number(v || 0) * 100);
@@ -390,6 +391,7 @@ export function AccountsTab({ propertyId, canEdit }: { propertyId: string; canEd
         </Table.Tbody>
         <Table.Tfoot><Table.Tr><Table.Th colSpan={3}>{t('accounts.totalDue')}</Table.Th><Table.Th ta="right">{formatRs(total)}</Table.Th></Table.Tr></Table.Tfoot>
       </Table>
+      <EtatsDatesCard propertyId={propertyId} canEdit={canEdit} />
       <TransfersCard propertyId={propertyId} canEdit={canEdit} />
       {open && <StatementDrawer propertyId={propertyId} account={open} canEdit={canEdit} onClose={() => setOpen(null)} />}
     </Stack>
@@ -408,6 +410,7 @@ function StatementDrawer({ propertyId, account, canEdit, onClose }: { propertyId
   });
   const hasOpening = q.data?.entries.some((e) => e.kind === 'opening');
   const [selling, setSelling] = useState(false);
+  const [etat, setEtat] = useState(false);
   const afterTransfer = () => {
     setSelling(false);
     for (const k of ['statement', 'accounts', 'transfers', 'residents', 'payments', 'arrears']) void qc.invalidateQueries({ queryKey: [k] });
@@ -418,9 +421,11 @@ function StatementDrawer({ propertyId, account, canEdit, onClose }: { propertyId
         <Stack>
           {canEdit && (
             <Group justify="flex-end">
+              <Button size="xs" variant="default" onClick={() => setEtat(true)}>{t('etat.button')}</Button>
               <Button size="xs" variant="light" onClick={() => setSelling(true)}>{t('transfer.button')}</Button>
             </Group>
           )}
+          {etat && <EtatDateModal propertyId={propertyId} unitId={account.unit_id} unitRef={account.ref} onClose={() => setEtat(false)} />}
           {selling && <TransferModal propertyId={propertyId} unitId={account.unit_id} onClose={() => setSelling(false)} onDone={afterTransfer} />}
           <StatementTable entries={q.data.entries} />
           {canEdit && !hasOpening && (

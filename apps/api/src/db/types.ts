@@ -79,6 +79,15 @@ export interface PropertiesTable {
   insurance_details: string | null;
   emergency_contacts: string | null;
   notes: string | null;
+  interest_rate_bp: Generated<number>;
+  interest_from: Generated<'formal_demand' | 'due_date'>;
+  interest_grace_days: Generated<number>;
+  demand_deadline_days: Generated<number>;
+  demand_fee_cents: Generated<number>;
+  demand_after_days: Generated<number>;
+  arrears_warning_pct: Generated<number>;
+  arrears_alert_level: Generated<'ok' | 'warning' | 'critical'>;
+  arrears_alert_at: Date | null;
   created_at: GenTimestamp;
   updated_at: GenTimestamp;
 }
@@ -291,7 +300,7 @@ export interface LedgerEntriesTable {
   property_id: string;
   unit_id: string;
   entry_date: DateCol;
-  kind: 'opening' | 'call' | 'payment' | 'reversal' | 'adjustment';
+  kind: 'opening' | 'call' | 'payment' | 'reversal' | 'adjustment' | 'interest' | 'fee';
   component: 'operating' | 'reserve' | null;
   description: string;
   amount_cents: number;
@@ -300,6 +309,7 @@ export interface LedgerEntriesTable {
   payment_id: string | null;
   adjustment_id: string | null;
   transfer_id: string | null;
+  interest_run_id: Generated<string | null>;
   created_by: string | null;
   created_at: GenTimestamp;
 }
@@ -446,6 +456,112 @@ export interface OwnershipTransfersTable {
   created_at: GenTimestamp;
 }
 
+export interface FormalDemandsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string;
+  number: number;
+  issued_on: DateCol;
+  deadline_on: DateCol;
+  amount_cents: number;
+  fee_cents: Generated<number>;
+  fee_entry_id: string | null;
+  addressee: string;
+  address: string | null;
+  language: 'en' | 'fr';
+  emailed_to: string | null;
+  registered_post_ref: string | null;
+  posted_on: DateCol | null;
+  status: Generated<'open' | 'settled' | 'lawyer' | 'withdrawn'>;
+  lawyer: string | null;
+  note: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+  closed_at: Date | null;
+}
+
+export interface FormalDemandItemsTable {
+  tenant_id: string;
+  demand_id: string;
+  target_entry_id: string;
+  description: string;
+  due_on: DateCol;
+  outstanding_cents: number;
+}
+
+export interface InterestRunsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  as_of: DateCol;
+  rate_bp: number;
+  total_cents: number;
+  accounts: number;
+  status: Generated<'posted' | 'cancelled'>;
+  posted_by: string | null;
+  posted_at: GenTimestamp;
+  cancelled_at: Date | null;
+  cancel_reason: string | null;
+}
+
+export interface InterestLinesTable {
+  tenant_id: string;
+  run_id: string;
+  unit_id: string;
+  target_entry_id: string;
+  from_date: DateCol;
+  to_date: DateCol;
+  interest_cents: number;
+}
+
+export interface PaymentPlansTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string;
+  starts_on: DateCol;
+  total_cents: number;
+  freeze_interest: Generated<boolean>;
+  status: Generated<'active' | 'completed' | 'broken' | 'cancelled'>;
+  note: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+  closed_at: Date | null;
+  close_reason: string | null;
+}
+
+export interface PaymentPlanInstalmentsTable {
+  tenant_id: string;
+  plan_id: string;
+  no: number;
+  due_on: DateCol;
+  amount_cents: number;
+}
+
+export interface EtatsDatesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string;
+  number: number;
+  as_of: DateCol;
+  requested_by: string;
+  seller_name: string;
+  buyer_name: string | null;
+  sale_date: DateCol | null;
+  data: ColumnType<unknown, string, string>;
+  language: 'en' | 'fr';
+  sale_notified_on: DateCol | null;
+  opposition_deadline: DateCol | null;
+  opposition_on: DateCol | null;
+  opposition_cents: number | null;
+  status: Generated<'issued' | 'opposed' | 'closed'>;
+  note: string | null;
+  created_by: string | null;
+  created_at: GenTimestamp;
+}
+
 export interface RemindersTable {
   id: Generated<string>;
   tenant_id: string;
@@ -557,6 +673,13 @@ export interface DB {
   year_end_adjustments: YearEndAdjustmentsTable;
   year_end_lines: YearEndLinesTable;
   ownership_transfers: OwnershipTransfersTable;
+  formal_demands: FormalDemandsTable;
+  formal_demand_items: FormalDemandItemsTable;
+  interest_runs: InterestRunsTable;
+  interest_lines: InterestLinesTable;
+  payment_plans: PaymentPlansTable;
+  payment_plan_instalments: PaymentPlanInstalmentsTable;
+  etats_dates: EtatsDatesTable;
   reminders: RemindersTable;
   incidents: IncidentsTable;
   incident_updates: IncidentUpdatesTable;

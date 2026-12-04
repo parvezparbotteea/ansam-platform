@@ -12,6 +12,7 @@ import { setLanguage } from '../i18n';
 import { ErrorAlert, PageLoader, useNotify } from '../ui';
 import { NewIncidentModal, PAY_METHODS, STATUS_COLOR, Timeline, type IncidentUpdate } from './operations';
 import { formatSize, readBase64 } from './property-people';
+import { PortalRecovery } from './recovery';
 
 // ------------------------------------------------------------------ public self-registration page
 interface Invitation { fullName: string; email: string; managerName: string; propertyName: string; unitRef: string; language: 'en' | 'fr'; existingAccount: boolean }
@@ -281,6 +282,7 @@ function PortalAccount() {
     <Stack>
       <ErrorAlert error={q.error} />
       {declaring && <DeclarePaymentModal {...declaring} onClose={() => setDeclaring(null)} />}
+      <PortalRecovery />
       {(q.data ?? []).map((a) => {
         const latest = a.notices[0];
         return (
